@@ -687,8 +687,16 @@ env-var filename is not supported there.
 **Taurus YAML + apiritif** get `data-sources` added automatically; other Taurus-wrapped engines
 follow their own engine's route above (`eofCapability.resolvedExecutor` in the response reflects the
 underlying engine, not `taurus`, so a Taurus-wrapped k6/Locust script still counts for
-`scriptVariable`). Engines not listed here (Playwright, Selenium, …) always self-read via the env
+`scriptVariable`). Engines not listed here (Playwright, uploaded Selenium scripts, …) always self-read via the env
 var.
+
+**Browser builder tests** (AI steps or visual steps) read columns by name: `data:COLUMN` in an AI
+line, `${COLUMN}` in a visual step's typed value, selected option, `go` address, locator, echo,
+`storeString` value, or text/value/title check. Anything else is refused by name with a 422
+`dataset_column_*` code: script, `if`, `editContent`, `openWindow`, Page contains, scenario
+variables, other fields, a referenced column not matching `^[A-Za-z_]\w*$`, other `{}` braces in the
+same field, and script that reads a variable holding a column or a page value. One row per iteration per virtual user; `recycle` and `stop` both work. A compile on run
+uses the first row and the load starts there again. Runtime AI steps are not available with datasets.
 
 **Renaming.** Changing a binding's `slug` (via `PUT /tests/{testId}/data-bindings`,
 see "Writing bindings" below) renames the file, the env var, and — for k6/Locust — the injected
@@ -1089,6 +1097,31 @@ requires an existing interactive browser test.
 Apply saves the imported version as inactive and preserves the active model. To import a snapshot
 into an existing test, use `import_browser_step_version` or
 `maxoperf import-step-version test <test-id> --file <exported-test.yml>`.
+
+### Per-step modes, questions, scenarios and compile on run
+
+- A line may compile to many steps. Each step is Compiled (native, fastest, may lag the latest page) or Runtime
+  (decided again on each step execution, slower; only click, scroll and check). `compiled` / `runtime` per line
+  override with `@compiled` / `@runtime`. Per-step modes and questions exist only where `/v1/ai-steps/capabilities`
+  reports `stepModes: true`; otherwise a doubt fails the line with its reason.
+- `scenario_id` compiles `lines` into that scenario and preserves the others. A scenario with hand-built steps
+  answers `AI_STEPS_SCENARIO_HAS_MANUAL_STEPS`: ask the user, then pass `replace_manual_steps: true`.
+- A line result may carry `question {id, prompt, options}` and `note`. Ask the user, then compile the same `lines`
+  with `answers: [{line_id, question_id, option_id, label}]`, repeating earlier answers. A question before any step
+  could be saved comes back as `state: done` without `versionId` (`compile_browser_steps`: 409 `AI_STEPS_QUESTION`
+  with `details.lineResults`).
+- Lines may reference `secret:NAME`, `var:NAME`, `config:KEY`, `data:COLUMN` (bound CSV column, first row while
+  compiling), `vs:NAME` and `tunnel:NAME`.
+- Test settings `directive` (context for every line, never rendered) and `compileOnRun` are fields of
+  `browserSteps`: read the test, then `call_platform_api` `PUT /tests/{testId}` with the whole model, or set them in
+  as-code `browserSteps`. Runtime twins (`compiled`, `runtimeInstruction`, `modeBy`) travel in the model; keep them.
+  A file with these fields needs a `maxoperf` CLI newer than 1.3.1; older CLIs reject it.
+- Compile on run: every run first performs the whole journey once per selected browser, before any load (tell the
+  user: it has side effects such as orders or sign-ups), asks no questions, and fails with no load when a line
+  cannot be compiled. `get_run_status` and `get_run_summary` return `compileOnRun.failure`. `add_runners` answers
+  409 `RUN_COMPILING` while the run compiles. It is refused for tests without AI lines or with hand-built steps.
+- Console authoring browsers run in the Shared Sandbox only, so authoring cannot reach private-datacenter-only
+  targets. `inspect_url` and `browser_run` placement is unchanged.
 
 ### Approve and run Runtime AI
 
