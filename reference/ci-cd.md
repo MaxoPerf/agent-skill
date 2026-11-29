@@ -36,6 +36,15 @@ Inputs: `command` (`run`|`push`), `tests` (glob), `project-id`, `config-override
 `fail-on` (`criteria`|`never`), `timeout-minutes`, `pr-comment`. Outputs: `results`, `run-id`, `status`,
 `report-url`, `passed`.
 
+## CLI 1.4+
+
+- `maxoperf run --junit <path>`: JUnit XML (one suite per test, one case per failure criterion plus `run verdict`).
+- `maxoperf run --pr-comment`: one sticky GitHub pull request comment; token in `MAXOPERF_GITHUB_TOKEN`. GitHub Actions,
+  or Jenkins on a github.com repository (or with `GITHUB_API_URL`). A failure to comment is only a warning.
+- A waiting `run` cancels the runs it started on `SIGINT`, `SIGTERM` or when the `--abort-file <path>` file appears,
+  and exits 3. `--no-cancel-on-abort` turns this off; `--no-wait` never cancels. The GitHub Action does the same unless
+  `cancel-on-abort: false`.
+
 ## Per-run config overrides
 
 `start_run { test_id, config_overrides: { KEY: "value" } }` (and `POST /v1/runs` `configOverrides`) sets
