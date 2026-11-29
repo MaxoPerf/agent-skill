@@ -31,7 +31,7 @@ All tools are called over `POST /mcp` (Streamable HTTP), authenticated with
 | `list_tests` | `{ project_id?, workspace_id?, type?: 'single'\|'vario'\|'all', response_format? }` | Test list. |
 | `get_test` | `{ test_id, response_format? }` | One test, incl. validation (status/reason/checkedAt/engineKind/`warnings[]`/`detectedBrowsers`), `browsers`, `browsersSource`. |
 | `create_test` | `{ project_id, name, type?: 'single'\|'vario', engine_kind, managed_regions?, cloud_provider?: 'aws'\|'gcp'\|'azure', private_datacenter_id?, virtual_users, duration_seconds \| iterations, ramp_up_seconds?, agent_count?, browsers?, failure_criteria?, script_thresholds?, capture_error_bodies? }` | New test shell. **A `single` test needs `virtual_users` + `duration_seconds` (or `iterations`) + `engine_kind` in BOTH location shapes.** Incomplete → `400 TEST_CONFIG_INCOMPLETE` (`details.missing`) / `400 ENGINE_KIND_REQUIRED`; nothing is defaulted: **ask the user, never guess**. `ramp_up_seconds` defaults `0`; a `private_datacenter_id`-only test runs on exactly 1 runner. Managed regions must be real `/v1/execution-locations` ids. Then `upload_test_file` the entrypoint. `browsers?: ('chrome'\|'edge'\|'firefox')[]` splits VUs evenly. `failure_criteria[].label`: `"ANY"` (default) or a transaction label (`list_test_labels`); unknown → `CRITERION_LABEL_UNKNOWN` warning + `no-data`. `capture_error_bodies` (single tests only; VarioTest masters reject it) default true, false disables Errors-tab capture. |
-| `set_test_script_thresholds` | `{ test_id, mode }` | See platform-features → Script thresholds. |
+| `set_test_script_thresholds` / `set_test_script_abort_policy` | `{ test_id, mode }` | See platform-features → Script thresholds / abort policy. |
 | `get_test_overview` | `{ test_id }` | Run-history overview (console Overview tab). |
 | `list_test_labels` | `{ test_id }` | Labels a criterion can target (latest run + definition). |
 
@@ -253,7 +253,7 @@ payload is genuinely needed (e.g. debugging a specific field).
 
 ## AI browser steps
 
-`start_browser_steps_compile` + `get_browser_steps_compile` (poll), `compile_browser_steps`, `*_browser_step_version(s)`: `platform-features.md`.
+AI step tools: see `platform-features.md`. Get explicit consent before changing Runtime AI approval.
 
 ## Error envelope
 

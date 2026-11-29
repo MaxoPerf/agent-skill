@@ -730,6 +730,9 @@ A multi-runner run waits at a barrier: every runner finishes booting and loading
 - `get_run_status` shows `syncStart`, `readyRunners` / `plannedRunners`, `startDeadlineAt`, and `startReleasedAt` + `startReleasedReason` (`all_ready` | `force`) once released.
 - `force_start_run { run_id }` releases a waiting run now with the runners that are ready (write tool; refused in read-only sessions). 409 `not_waiting` if the run is not waiting, 409 `not_applicable_for_fleet_run` for a browser-fleet run.
 - The wait is capped (default 15 minutes, incl. dependency prepare for composite members); if not every runner is ready by then the run is cancelled with cause `sync_start_timeout`. Tell the user to force start or opt out if boot is slow.
+- A run that starts its runners together gives the test script `MAXOPERF_RUN_START_RELEASED_AT`: the shared
+  start instant in epoch milliseconds (k6: `__ENV.MAXOPERF_RUN_START_RELEASED_AT`). The variable is absent when
+  that instant is unknown (sync start off or not applicable), so check that it is set.
 - Runners on old or pinned runner images, and runners without a control channel, start immediately and are not waited for. Single-runner runs and browser-fleet runs are unaffected.
 
 ## Live controls (steering a running run)
@@ -920,6 +923,18 @@ saved by convert. On an existing virtual service pass `virtual_service_id`: `vs-
 `source_text: {text, edited: false}` on `create_vs_transaction` / `update_vs_transaction` so the console
 shows the AI origin; a later manual edit flips `edited` server-side. These calls can take up to ~80 s.
 
+## Failure criteria: evaluate at end only
+
+Each failure criterion takes `endOnly` (boolean). `true` judges it once, over the whole run, when the run
+ends: `logic` / `windowSeconds` are ignored, it never stops a run early (whatever `action` says), and it is
+stored with `evaluator: "global-backend"`. A breach
+fails the run on the combined totals in every verdict mode, `per_runner` included. Send it in `failure_criteria` / `failure_criteria_override`
+(MCP), `failureCriteria` (API and test files). Omitted on a new criterion, it is `true` only for `<` / `<=`
+on a growing count (hits, succ, fail, error-count, bytes, rc*; not the `%` unit) with no window. Omitted on
+a stored criterion (same id, subject, condition), the stored value is kept. A changed
+subject or condition takes the default again. Criteria saved earlier are not
+changed: they breach continuously until `endOnly: true` is sent for them. Use it for "at least N requests".
+
 ## Script thresholds (k6 and Taurus YAML tests)
 
 A k6 script's own `options.thresholds` and a Taurus YAML's `passfail` rows are either copied into the test's
@@ -988,13 +1003,44 @@ were saved but the mode and copied criteria are unchanged. Send `body` as a JSON
 stringifies it, use `set_test_script_thresholds` or the CLI. As code: `failureCriteriaSettings: { scriptThresholds: copy | ignore }` in the
 test file; `maxoperf push` sends it.
 
+### Script vs. test configuration warnings (k6)
+
+`get_test` `validation.warnings` also reports where the script and the saved test differ. They never fail
+validation or block a run; tell the user about them before `start_run`. They cover a k6 entry script and the
+k6 scripts a Taurus YAML runs.
+
+- `K6_SCENARIOS_REPLACED` — the script declares a non-empty `options.scenarios`. k6 discards it when the
+  test's load profile is passed as `--vus` / `--duration` / `--stage`, so the configured load profile runs
+  instead. Set the load on the test (virtual users, ramp-up, duration) to match what the script intended.
+  A script that contains `externally-controlled` is not warned about.
+- `K6_ENV_VAR_UNBOUND` — one per `__ENV.SECRET_*`, `__ENV.CONFIG_*` or `__ENV.MAXOPERF_DATASET_*` name the
+  script reads and the test does not bind; the message names the closest existing resource when there is one.
+  Bind it under exactly that variable name. The next `get_test` drops the warning, no revalidate needed.
+  Only the first 200 names are checked.
+
+## Script abort policy (k6 tests)
+
+`failureCriteriaSettings.onScriptAbort` decides what one runner's `exec.test.abort()` does. Two values:
+
+- `stop_this_runner` (default): that runner stops, the others keep running. The run passes or fails on
+  the other runners and the failure criteria, and lists the aborted runner in `runnerWarnings`.
+- `stop_whole_run`: the other runners are stopped and the run fails with cause `k6_script_abort`. In a
+  VarioTest the member test's value governs: its abort stops every member and the VarioTest fails.
+
+Under either value a run where every runner's script ended itself fails, in every verdict mode. A failed
+k6 threshold exit (`k6_thresholds_breached`) is tolerated per runner the same way. Set it with
+`create_test` (`on_script_abort`) or `set_test_script_abort_policy(test_id, mode)`; as code,
+`failureCriteriaSettings: { onScriptAbort: stop_whole_run }`. A settings PATCH that omits
+`onScriptAbort` (or sends null) keeps the stored value.
+
 ## AI steps — numbered lines into a compiled browser test
 
 When the user describes a browser flow as numbered lines ("1 go to … 2 add an item to the basket …
 5 ensure page says …"), call `start_browser_steps_compile` with the existing interactive browser test's
 `test_id` and the lines, then poll `get_browser_steps_compile` (`session_id` + `compile_id` from the start
 reply, every ~5-10 s) until `state` is `done`. It drives a real cloud browser (billed on `loadrigo_tokens`),
-creates a NEW version on every compile and, when every line compiled, makes it the test's active steps.
+creates a new version on every compile. A successful compiled-only version becomes active by default.
+Versions with Runtime AI steps are saved inactive for review.
 Not available to guest trials. `start_` returns in under ~45 s: `{state:"running", sessionId, compileId}`, or
 `{state:"warming", sessionId}` while the cloud browser boots (nothing started yet: call `start_` again with
 the same arguments). `compile_browser_steps` is the same compile as one call that blocks up to 5 min; prefer
@@ -1020,10 +1066,57 @@ switching fail by name with `not supported in Your Chrome: <action>`; hover, rig
 |------|------|---------|
 | `start_browser_steps_compile` | same args as `compile_browser_steps` | `{state:"running" or "warming", sessionId, compileId?}` |
 | `get_browser_steps_compile` | `session_id`, `compile_id` | `{state:"running"}` or `{state:"done", versionId, version, active, lineResults}`; failures are errors |
-| `compile_browser_steps` (blocking) | `test_id`, `lines` (`N: text`, `# Heading` = transaction, ≤100), `recompile_line_id?` (e.g. `L2`), `guidance?` (≤10 × ≤500, only with `recompile_line_id`), `activate?` | `{versionId, version, active, lineResults:[{lineId, text, status, stepIds, error?, candidates?}]}` |
+| `compile_browser_steps` (blocking) | `test_id`, `lines` (`N: text`, `# Heading` = transaction, ≤100), `recompile_line_id?` (e.g. `L2`), `guidance?` (≤10 × ≤500, only with `recompile_line_id`), `activate?` | `{versionId, version, active, lineResults:[{lineId, text, status, stepIds, executionMode?, runtimeReason?, error?, candidates?}]}` |
 | `list_browser_step_versions` | `test_id` | `{items:[{id, version, active, counts, …}]}` newest first |
 | `get_browser_step_version` | `test_id`, `version_id` | version with source lines, line results, `compiledModel` |
+| `import_browser_step_version` | `test_id`, `snapshot` (the `aiStepVersion` mapping from a test resource) | inactive immutable version |
 | `activate_browser_step_version` | `test_id`, `version_id` | the activated version (also rollback); write |
+
+Cloud compile accepts per-line overrides such as `1: @compiled Open the home page` and
+`2: @runtime The main cover shows a family and pets`. Runtime results include `executionMode`
+and `runtimeReason`. Review the saved draft before a later compile replaces it. The saved instruction
+is evaluated during an
+authorized test run. Runtime AI uses redacted visual and DOM evidence from the executing browser.
+
+Export a versioned browser test with the resource exporter to get its `aiStepVersion` snapshot.
+A file carrying the snapshot uses `schemaVersion: '1.2'` and `type: browser-ai-version`. The
+destination remains a single test. Older readers reject the file type before apply.
+If the version begins with a literal HTTP(S) navigation, the export includes that step in `browserSteps`.
+CLI or GitHub Action apply uses `browserSteps` to create a missing test. To supply creation data
+yourself, declare a model with one literal HTTP(S) `go` step. A snapshot file without `browserSteps`
+requires an existing interactive browser test.
+
+Apply saves the imported version as inactive and preserves the active model. To import a snapshot
+into an existing test, use `import_browser_step_version` or
+`maxoperf import-step-version test <test-id> --file <exported-test.yml>`.
+
+### Approve and run Runtime AI
+
+| Tool | Args | Returns |
+| --- | --- | --- |
+| `get_runtime_ai_authorization` | `{test_id}` | Availability, evidence and decision policy, and saved approval |
+| `set_runtime_ai_authorization` | `{test_id, policy_version, modes, origins, confirmed: true}` | Updated approval |
+| `quote_runtime_ai` | `{test_id}` | Decision and token bounds for the active version, or `null` |
+| `list_runtime_ai_results` | `{run_id, limit?, cursor?}` | Redacted outcomes, reasons, and timings with `nextCursor` |
+
+1. Read `get_runtime_ai_authorization` for the test. Review the saved step version, then show the
+   user the modes (`act` or `assert`), exact HTTP(S) origins, decision limit, and redacted evidence
+   policy. Runtime AI evidence has no raw retention.
+2. With explicit user approval, call `set_runtime_ai_authorization` with `confirmed: true`, the
+   policy version from the read, and the agreed modes and origins. The API requires test editor
+   access. Revocation also requires confirmation. Send empty `modes` and `origins` to revoke even
+   when Runtime AI is unavailable.
+3. Activate the reviewed version with `activate_browser_step_version`. Before starting the run,
+   call `quote_runtime_ai` to check admission and show the upper bounds for decisions and tokens.
+   A `null` response means the active test has no Runtime AI steps. For Runtime AI results, call
+   `list_runtime_ai_results` with the run ID and follow `nextCursor`.
+
+The equivalent CLI commands are `maxoperf runtime-ai-authorization test TEST_ID`,
+`maxoperf set-runtime-ai-authorization test TEST_ID --yes --policy-version 1 --modes '["assert"]' --origins '["https://shop.example.test"]'`,
+`maxoperf activate-step-version test TEST_ID VERSION_ID`,
+`maxoperf runtime-ai-quote test TEST_ID --json`, and
+`maxoperf runtime-ai-results run RUN_ID`. Use the policy version returned for your test. CLI results
+fetch all pages by default. Pass `--cursor` to fetch one page starting at that cursor.
 
 Reference a secret by its workspace secret NAME in the line text ("login using secret1 and
 secret2"); values are never returned and no tool reveals them. A version with a failed line is saved
@@ -1124,6 +1217,25 @@ Every resource kind (tests, configs, virtual services, fleets, alert rules, data
 ## CI/CD and GitHub Actions
 
 Tests as code, the GitHub Action, deploy hooks (console-created) and per-run `config_overrides`: `reference/ci-cd.md`.
+
+## Preinstalled open-source plugins
+
+Runner images released after 29 November 2026 ship these (an older self-hosted agent image does not).
+All are inert unless the test uses them. Upload the script as usual; docs are under
+`https://www.maxoperf.com`.
+
+| Use it when | Import / enable | Docs |
+| --- | --- | --- |
+| Change users, pause or properties of a Locust run | automatic with live controls; `import maxoperf` | `/docs/plugins/locust-live-control/` |
+| Same for Gatling (the script must opt in) | `import com.maxoperf.gatling.MaxoPerf` | `/docs/plugins/gatling-live-control/` |
+| LLM streaming (TTFT, tokens) in Locust | `from maxoperf_locust_llm import LLMClient`; pass `base_url=` (the test's `default-address` overrides `host`) | `/docs/plugins/locust-llm/` |
+| LLM streaming in k6 | `import { request } from 'k6/x/maxoperf-llm';` (not together with an auto-resolved extension) | `/docs/plugins/k6-llm/` |
+| LLM streaming in JMeter | sampler "LLM Streaming Request (MaxoPerf)", already in `lib/ext` | `/docs/plugins/jmeter-llm/` |
+| LLM streaming in Gatling | `com.maxoperf.gatling.llm.javaapi.LlmDsl` or `com.maxoperf.gatling.llm.Predef._` | `/docs/plugins/gatling-llm/` |
+| OAuth2 tokens in JMeter | element "OAuth2 Token (MaxoPerf)" + `${__maxoperfOAuth2Token(refName)}` | `/docs/plugins/jmeter-oauth2/` |
+| OAuth2 tokens in k6 | `import { OAuth2Client } from '/opt/maxoperf/k6/maxoperf-k6-oauth2.js';` | `/docs/plugins/k6-oauth2/` |
+| gRPC from Locust | `from maxoperf_locust_grpc import GrpcUser`; add a Taurus `pip-install` service with `grpcio==1.76.0`, `protobuf==6.33.1` | `/docs/plugins/locust-grpc/` |
+| gRPC from Gatling | list `/opt/maxoperf/gatling/maxoperf-gatling-grpc-all.jar` and the stubs jar in `modules.gatling.additional-classpath` | `/docs/plugins/gatling-grpc/` |
 
 ## Finding docs and API endpoints
 
