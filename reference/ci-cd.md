@@ -96,8 +96,8 @@ Rules to tell the user:
   and exits 3. `--no-cancel-on-abort` turns this off; `--no-wait` never cancels. The GitHub Action does the same unless
   `cancel-on-abort: false`.
 - `maxoperf ci <params.json> --result <file> [--abort-file <path>]`: the entry point the Jenkins adapters use.
-- The CLI retries HTTP 429 on every call; it retries 5xx and network errors on the run-start request and on run status
-  polling, and on no other call.
+- The CLI retries HTTP 429 on every call. It retries server and network errors when it reads test configuration,
+  starts a run, or polls run status.
 
 ## CircleCI and GitLab CI (native)
 
