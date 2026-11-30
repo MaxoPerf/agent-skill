@@ -98,6 +98,18 @@ Rules to tell the user:
 - The CLI retries HTTP 429 on every call; it retries 5xx and network errors on the run-start request and on run status
   polling, and on no other call.
 
+## CircleCI and GitLab CI
+
+Needs a CLI release that includes `ci --from-env`.
+
+- `maxoperf ci --from-env --result maxoperf-result.json`: parameters from `MAXOPERF_INPUT_<KEY>` variables (keys named
+  like the GitHub Action inputs, upper case with `_`, plus `JUNIT` and `ACCOUNT_ID`). Credentials are
+  `MAXOPERF_API_KEY` and `MAXOPERF_ACCOUNT_ID`.
+- `maxoperf ci --cancel maxoperf-result.json.runs` in a step that also runs after a failure or cancel: cancels the runs
+  the first command left behind, and does nothing when there are none.
+- `--pr-comment` also works on CircleCI (GitHub pull requests, `MAXOPERF_GITHUB_TOKEN`) and on GitLab merge request
+  pipelines (`MAXOPERF_GITLAB_TOKEN`, scope `api`).
+
 ## Per-run config overrides
 
 `start_run { test_id, config_overrides: { KEY: "value" } }` (and `POST /v1/runs` `configOverrides`) sets
