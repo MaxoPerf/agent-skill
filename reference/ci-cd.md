@@ -41,7 +41,7 @@ Inputs: `command` (`run`|`push`), `tests` (glob), `project-id`, `config-override
 
 Install ONE of these; they define the same step names. Neither is in the Jenkins Update Center.
 
-- Plugin: upload `maxoperf.hpi` from https://github.com/MaxoPerf/maxoperf-plugin/releases/tag/v1.0.0 (Manage Jenkins,
+- Plugin: upload `maxoperf.hpi` from https://github.com/MaxoPerf/maxoperf-plugin/releases/latest (Manage Jenkins,
   Plugins, Advanced settings). Jenkins 2.555.3+. Global config under Manage Jenkins, System, MaxoPerf (JCasC
   `unclassified.maxoperf`: `credentialsId`, `accountId`, `projectId`, `workspaceId`, `apiBase`, `cliPackage`).
   Freestyle build step "MaxoPerf Load Test"; results panel on the build page.
