@@ -9,6 +9,7 @@ build, upload and run loop.
 | Goal | Use |
 |------|-----|
 | Tests live in the repo, run on push or pull request | GitHub Action `MaxoPerf/github-action@v1` |
+| CircleCI / GitLab CI | the native orb or CI/CD components (below) |
 | Same, other CI | `npx @maxoperf/cli push` or `npx @maxoperf/cli run` |
 | Jenkins | the native plugin or shared library (below) |
 | Run after a deploy lands (preview/staging URL) | a **deploy hook** (a URL that CI or Vercel/Netlify calls) |
@@ -98,17 +99,66 @@ Rules to tell the user:
 - The CLI retries HTTP 429 on every call; it retries 5xx and network errors on the run-start request and on run status
   polling, and on no other call.
 
-## CircleCI and GitLab CI
+## CircleCI and GitLab CI (native)
 
-Needs a CLI release that includes `ci --from-env`.
+Orb `maxoperf/load-test` (CircleCI) and CI/CD components `gitlab.com/maxoperf/load-test/<command>@1`. Both wrap the CLI.
+Docs: https://maxoperf.com/docs/integrations/circleci/ and https://maxoperf.com/docs/integrations/gitlab-ci/
 
-- `maxoperf ci --from-env --result maxoperf-result.json`: parameters from `MAXOPERF_INPUT_<KEY>` variables (keys named
-  like the GitHub Action inputs, upper case with `_`, plus `JUNIT` and `ACCOUNT_ID`). Credentials are
-  `MAXOPERF_API_KEY` and `MAXOPERF_ACCOUNT_ID`.
-- `maxoperf ci --cancel maxoperf-result.json.runs` in a step that also runs after a failure or cancel: cancels the runs
-  the first command left behind, and does nothing when there are none.
-- `--pr-comment` also works on CircleCI (GitHub pull requests, `MAXOPERF_GITHUB_TOKEN`) and on GitLab merge request
-  pipelines (`MAXOPERF_GITLAB_TOKEN`, scope `api`).
+```yaml
+# .circleci/config.yml
+version: 2.1
+orbs:
+  maxoperf: maxoperf/load-test@1
+workflows:
+  load-test:
+    jobs:
+      - maxoperf/run:
+          context: maxoperf
+          account_id: acn-0123456789
+          paths: .maxoperf/tests/checkout.yml
+```
+
+```yaml
+# .gitlab-ci.yml
+include:
+  - component: gitlab.com/maxoperf/load-test/run@1
+    inputs:
+      account_id: acn-0123456789
+      paths: .maxoperf/tests/checkout.yml
+```
+
+Commands: `run`, `push`, `apply`, `plan`, `export`, `validate` (orb jobs; the orb command for `run` is `run_tests`).
+Parameters and inputs are the Action inputs in snake_case, plus `account_id`, `cli_package`, `junit_file` (run only);
+orb also `api_key_env`, `result_file`, `executor`; GitLab also `job_name`, `stage`, `image`. `timeout_minutes` is
+per test (default 50; runs are waited for one after another). No parameter takes a secret.
+
+Rules to tell the user:
+
+- The key is `MAXOPERF_API_KEY` in a CircleCI context or project variable, or a masked GitLab CI/CD variable.
+  Protected GitLab variables are absent on unprotected branches and fork MRs; an unprotected one is available to
+  everyone who can push a branch. Never give fork pipelines credentials.
+- CircleCI organisations must allow uncertified orbs. CircleCI Server and Windows executors are unsupported; the image
+  needs Node 20+.
+- A literal `$` is written `$$`: on GitLab in any input, on CircleCI in the parameters that expand variables
+  (`paths`, `test_ids`, `tags`, `config_overrides`, `vars`, `target`, `source` and the ids).
+- GitLab default rules: `run`, `plan`, `validate`, `export` in MR pipelines and on the default branch; `push`, `apply`
+  on the default branch only. If other jobs have no `rules`, an MR pipeline may hold only the MaxoPerf job; override
+  the job's `rules`. CircleCI has no default filters: filter `push`/`apply` to the main branch.
+- `pr_comment: true`: CircleCI needs `MAXOPERF_GITHUB_TOKEN` and comments only on a GitHub PR it can see (open the PR
+  before the pipeline starts). Two commenting steps in one job share one comment.
+- GitHub comment token: fine-grained, limited to the one repository, "Pull requests: Read and write", short expiry.
+- GitLab comment token `MAXOPERF_GITLAB_TOKEN` (`api` scope): prefer a project access token with the lowest role that
+  can comment and a short expiry (paid tier on gitlab.com); otherwise a dedicated bot user's token, never a
+  maintainer's own. Anyone who can run a pipeline with the variable can read it; masking only hides it from logs.
+- Cancelling the job cancels the started runs (GitLab needs 17.0+ and Runner 16.11.1+). A GitLab job timeout does not,
+  and neither does the CLI's own timeout: keep `timeout_minutes` below the job limit (CircleCI Free caps a job at 1 h).
+- Self-managed GitLab must mirror the component project. A mirror is a regular project, where `@1` does not resolve:
+  include a full tag (`@1.0.0`) or SHA, or make the mirror a CI/CD Catalog project and publish a release by running a
+  tag pipeline.
+
+Other pipelines can call the CLI directly (1.8.1+): `maxoperf ci --from-env --result maxoperf-result.json` reads
+`MAXOPERF_INPUT_<KEY>` variables, and `maxoperf ci --cancel maxoperf-result.json.runs` (run also after failure or
+cancel) cancels the runs the first command left behind.
 
 ## Per-run config overrides
 

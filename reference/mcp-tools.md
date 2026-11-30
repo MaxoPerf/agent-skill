@@ -101,9 +101,9 @@ placement order (shared system-catalog PDC → alive user PDC → managed cloud)
   `location` is `<aws|gcp|azure>:<region>` or `byoc:<pdcId>`, a **real** id from
   `list_execution_locations` (never invent a region). An unknown or invisible location is rejected
   identically with `400 FLEET_LOCATION_UNKNOWN` (`details.discover` → locations endpoint).
-- **Virtual services** — a mock/simulated backend deployed to a PDC with a stable `endpointUrl` (deploy → running → stop):
+- **Virtual services** — a mock backend on a PDC with a stable `endpointUrl` (deploy → running → stop):
   `list_virtual_services`, `get_virtual_service`, `create_virtual_service`, `deploy_virtual_service`, `stop_virtual_service`,
-  `delete_virtual_service`, `list_virtual_service_catalog`, `list_virtual_service_bindings`.
+  `delete_virtual_service`, `list_virtual_service_catalog`, `list_virtual_service_bindings`, `create_mock_service`.
   `create_virtual_service` **requires** `placement.private_datacenter_id` (else `400 VS_CONFIG_INCOMPLETE`).
 - **Stateful mocks** (args + when-to-use: `reference/platform-features.md`): `list_vs_transactions` `get_vs_transaction` `create_vs_transaction` `update_vs_transaction` `delete_vs_transaction` `sandbox_vs_transaction` `update_virtual_service` `get_virtual_service_state` `get_vs_flow_positions` `create_vs_crud_resource` `list_vs_state_callers` `get_vs_state_value` `set_vs_state_value` `delete_vs_state_value` `forget_vs_state_caller` `reset_vs_state_flows` `clear_vs_state` `list_vs_state_backups` `create_vs_state_backup` `restore_vs_state_backup` `delete_vs_state_backup` `export_vs_state` `try_virtual_service` `list_transform_snippets`
 - **Execution locations** — `list_execution_locations` lists managed regions + PDCs (`byoc.privateDatacenters`, incl. the shared Sandbox) for fleet/VS placement.

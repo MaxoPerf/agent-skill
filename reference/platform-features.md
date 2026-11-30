@@ -170,6 +170,9 @@ for real during a load/browser test — a third-party payment API, a rate-limite
 a downstream that's flaky or expensive to hit at volume. Deploy a virtual service standing in for
 that dependency, then point the test's config/secrets at its `endpointUrl` instead of the real one.
 
+**New mock service.** A virtual service is created from a mock service (its `service_id`). Reuse one
+from `list_virtual_service_catalog`, or `create_mock_service {workspace_id, name, description?}` first.
+
 **Placement is required at create.** Every virtual service runs as its own pod on a selected PDC,
 so `create_virtual_service` **must** carry `placement.private_datacenter_id` — pick one from
 `list_execution_locations`. Omitting it, or naming a PDC the account cannot use (the two answer
