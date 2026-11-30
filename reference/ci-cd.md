@@ -10,6 +10,7 @@ build, upload and run loop.
 |------|-----|
 | Tests live in the repo, run on push or pull request | GitHub Action `MaxoPerf/github-action@v1` |
 | Same, other CI | `npx @maxoperf/cli push` or `npx @maxoperf/cli run` |
+| Jenkins | the native plugin or shared library (below) |
 | Run after a deploy lands (preview/staging URL) | a **deploy hook** (a URL that CI or Vercel/Netlify calls) |
 
 ## Test file v1 (`.maxoperf/tests/*.yml`)
@@ -36,7 +37,56 @@ Inputs: `command` (`run`|`push`), `tests` (glob), `project-id`, `config-override
 `fail-on` (`criteria`|`never`), `timeout-minutes`, `pr-comment`. Outputs: `results`, `run-id`, `status`,
 `report-url`, `passed`.
 
-## CLI 1.4+
+## Jenkins (native)
+
+Install ONE of these; they define the same step names. Neither is in the Jenkins Update Center.
+
+- Plugin: upload `maxoperf.hpi` from https://github.com/MaxoPerf/maxoperf-plugin/releases/tag/v1.0.0 (Manage Jenkins,
+  Plugins, Advanced settings). Jenkins 2.555.3+. Global config under Manage Jenkins, System, MaxoPerf (JCasC
+  `unclassified.maxoperf`: `credentialsId`, `accountId`, `projectId`, `workspaceId`, `apiBase`, `cliPackage`).
+  Freestyle build step "MaxoPerf Load Test"; results panel on the build page.
+- Library: global TRUSTED library `maxoperf` from https://github.com/MaxoPerf/jenkins-library.git, version `v1`;
+  `@Library('maxoperf@v1') _`. `credentialsId` is required; account from `accountId` or `MAXOPERF_ACCOUNT_ID`.
+  Pipeline only.
+
+Steps: `maxoperfRun`, `maxoperfPush`, `maxoperfApply`, `maxoperfPlan`, `maxoperfExport`, `maxoperfValidate`.
+
+```groovy
+pipeline {
+  agent any
+  stages {
+    stage('MaxoPerf load test') {
+      steps {
+        maxoperfRun(credentialsId: 'maxoperf-api-key', accountId: 'acn-0123456789',
+                    projectId: 'prj-0123456789', paths: '.maxoperf/tests/checkout.yml')
+      }
+    }
+  }
+  post { always { junit allowEmptyResults: true, testResults: "maxoperf-reports/${env.BUILD_NUMBER}/*.xml" } }
+}
+```
+
+Parameters follow the Action inputs in camelCase (`paths`, `testIds`, `tags`, `configOverrides` and `vars` as
+`KEY=VALUE` lines, `wait`, `failOn`, `onFailure: 'failure'|'unstable'`, `timeoutMinutes`, `prComment` with
+`githubCredentialsId`, `junitFile`, `cancelOnAbort`, `target`, `source`, `prune`, `dryRun`, `exitCode`, `apiBase`).
+`tests` is not accepted: use `paths`. Steps return a map (`passed`, `results`, `runId`, `status`, `reportUrl`,
+`output`, `message`).
+
+Rules to tell the user:
+
+- Agents need Node 20+, `npm`, npm registry access and direct API access (no HTTP proxy support).
+- Never give fork pull requests the credentials.
+- Anyone who can edit a job or its environment (`NODE_OPTIONS`, `PATH`, `npm_config_registry`) can run code with the
+  credentials that job can use. Where job authors are not trusted, use folder-scoped credentials.
+- Pass `projectId` unless the account has one project, or the test file (`project:`/`projectId:`), `targets.yml`, the
+  global configuration or `MAXOPERF_PROJECT_ID` names it; otherwise: `project is required and ambiguous`.
+- Abort cancels the started runs. Exceptions: the library on Windows agents does not cancel; a run being started when
+  the process is killed is not cancelled.
+- A step does not survive a controller restart (the MaxoPerf run continues).
+- Windows and macOS agents are supported but not covered by automated tests.
+- `junit` marks the build UNSTABLE when the report has failures, even with `failOn: 'never'`.
+
+## CLI 1.7+
 
 - `maxoperf run --junit <path>`: JUnit XML (one suite per test, one case per failure criterion plus `run verdict`).
 - `maxoperf run --pr-comment`: one sticky GitHub pull request comment; token in `MAXOPERF_GITHUB_TOKEN`. GitHub Actions,
@@ -44,6 +94,9 @@ Inputs: `command` (`run`|`push`), `tests` (glob), `project-id`, `config-override
 - A waiting `run` cancels the runs it started on `SIGINT`, `SIGTERM` or when the `--abort-file <path>` file appears,
   and exits 3. `--no-cancel-on-abort` turns this off; `--no-wait` never cancels. The GitHub Action does the same unless
   `cancel-on-abort: false`.
+- `maxoperf ci <params.json> --result <file> [--abort-file <path>]`: the entry point the Jenkins adapters use.
+- The CLI retries HTTP 429 on every call; it retries 5xx and network errors on the run-start request and on run status
+  polling, and on no other call.
 
 ## Per-run config overrides
 
