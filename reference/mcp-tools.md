@@ -230,7 +230,7 @@ virtual service: `reference/platform-features.md`.
 
 ## Account & workspace admin (tags · members · billing contact · alerts · APM · Git)
 
-Args: `reference/platform-features.md`. Account: `list_account_tags`, `rename_account_tag`, `delete_account_tag`, `list_account_members`, `set_account_member_role`, `remove_account_member`, `resend_account_invite`, `get_billing_contact`, `set_billing_contact` (all but the `list_*`/`get_*` are writes; confirm first). Workspace (config only, nothing evaluated/synced yet), each `list_*`/`upsert_*`/`delete_*`: `*_alert_rule`, `*_alert_maintenance_window`, `*_apm_integration` (+ `test_apm_integration`), `*_git_connection`.
+Args: `reference/platform-features.md`. Account: `list_account_tags`, `rename_account_tag`, `delete_account_tag`, `list_account_members`, `set_account_member_role`, `remove_account_member`, `resend_account_invite`, `get_billing_contact`, `set_billing_contact` (all but the `list_*`/`get_*` are writes; confirm first). Workspace `list_*`/`upsert_*`/`delete_*`: `*_alert_rule`, `*_alert_maintenance_window`, `*_git_connection` (config only), `*_apm_integration` (+ `test_apm_integration`); `get_test_apm`, `set_test_apm` (write), `get_run_apm`.
 
 ## Guided prompts (chat-only clients: Claude Desktop, ChatGPT)
 

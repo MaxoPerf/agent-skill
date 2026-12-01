@@ -471,20 +471,68 @@ replace, an omitted `tag_filter`/`enabled` resets to none/`true`.
 
 ## Workspace alerts, APM integrations and Git connections
 
-**What it is.** Three workspace settings pages saved as configuration only: alert rules (metric
-threshold + duration + scope + severity, routed to existing notification integrations) with
-maintenance windows, APM provider settings (Datadog, Grafana Cloud, New Relic, Honeycomb; the API key
-is a workspace secret id, never a value) and Git repository connections (provider, repo, branch, test
-path, run trigger). Tools: `list/upsert/delete_alert_rule`, `list/upsert/delete_alert_maintenance_window`,
-`list/upsert/delete_apm_integration` + `test_apm_integration`, `list/upsert/delete_git_connection`.
+**What runs and what does not.** Alert rules (metric threshold + duration + scope + severity, routed to
+existing notification integrations) with maintenance windows, and Git repository connections (provider,
+repo, branch, test path, run trigger), are saved as configuration only: no alert is evaluated and no Git
+sync or webhook runs yet (`evaluationEnabled`/`syncEnabled` are `false`). Never tell the user a rule
+"will fire" or a repo is "synced". For "tell me when a run fails or a criterion breaches" use workspace
+notification rules, which do run. APM integrations are different: see below.
+Tools: `list/upsert/delete_alert_rule`, `list/upsert/delete_alert_maintenance_window`,
+`list/upsert/delete_apm_integration` + `test_apm_integration`, `get_test_apm`, `set_test_apm`,
+`get_run_apm`, `list/upsert/delete_git_connection`.
 
-**Be honest about what runs.** No alert is evaluated, no run marker or metric is sent to an APM, and no
-Git sync or webhook runs yet (`evaluationEnabled`/`deliveryEnabled`/`syncEnabled` are `false`). Never
-tell the user a rule "will fire", an APM is "connected" or a repo is "synced". `test_apm_integration`
-really checks the credential only for Datadog and Honeycomb; other providers answer `supported: false`.
-For "tell me when a run fails or a criterion breaches" use workspace notification rules, which do run.
+**APM delivery.** Datadog, New Relic and Dynatrace connections deliver, for every run of a test that
+attaches them: run metrics while the run is live, start and finish markers, trace headers on generated
+requests, and server metrics pulled from the APM into the run's metrics explorer. Grafana Cloud and
+Honeycomb are configuration only (`deliverySupported: false`): nothing is sent to them. A connection
+alone sends nothing: attach it to a test. API keys are workspace secret ids, never values; importing server
+metrics needs the second `query_secret_id`, and New Relic needs `account_id` for markers and import.
+Whether a run was delivered is only what `get_run_apm` says. Tagging state `partial` or `not_confirmed`
+means the headers were not proven to be sent by every runner: report it as such.
 
-Tool arguments (all take `workspace_id`; `upsert_*` creates when the id is omitted, patches when sent; writes need workspace admin):
+**Tagging covers** HTTP(S) requests of JMeter, Gatling (`.scala` and Taurus YAML), k6 (`k6/http`, `k6/ws`),
+Locust, Selenium and Playwright, without editing the script. **Not tagged:** gRPC, JDBC, raw TCP and other
+non-HTTP protocols; `k6/browser`, `k6/websockets` and `k6/experimental/websockets`; WebSocket upgrades
+except Gatling and `k6/ws`; every other executor (vegeta, ab, siege, grinder, molotov, robot, junit,
+testng, nunit, wdio and the rest); Playwright `.js`/`.cjs`/`.mjs` files run through the Selenium executor;
+external clients of a browser fleet; new browser tabs the driver's extra headers do not follow.
+
+**Attach to a test.** `set_test_apm` replaces the whole set (`[]` detaches all); at most one connection per
+provider and 10 queries each. A query is `preset` (`latency_p95`, `error_rate`, `cpu`, `memory`) with
+`service`, or a raw `query` (Dynatrace may add `entity_selector`); adding or changing a raw query needs
+workspace admin (`apm_raw_query_requires_admin`). Other errors to report verbatim:
+`apm_provider_unsupported`, `apm_account_id_required`, `apm_query_secret_required`, `apm_query_invalid`,
+`apm_duplicate_provider`, `apm_in_use`. Multi-test runs use the parent test's attachments.
+
+**Dynatrace token types.** `site` is the environment id in `https://<id>.live.dynatrace.com` or
+`https://<id>.apps.dynatrace.com`. The token used to read (query secret, else the ingest secret) decides the
+query language. **Classic** (`dt0c01.`): send with `metrics.ingest`, `events.ingest`; read with `metrics.read`;
+a raw query is a metric selector, optionally with `entity_selector`. **Platform** (`dt0s16.`): send with
+`openpipeline:metrics:ingest`, `openpipeline:events:ingest`; read with `storage:metrics:read`,
+`storage:buckets:read`, `storage:smartscape:read` (presets), `storage:events:read` for raw queries on events;
+a raw query is DQL that returns a time series (`timeseries`, or `fetch ... | makeTimeseries`), without
+`from:`, `to:`, `timeframe:` or `entity_selector`. Number and string result fields become series dimensions, so
+drop computed scalar columns; the series of one query (up to 20) are averaged into one line; `fetch` queries can
+be billed per scanned data and repeat about every minute during a live run; swapping between the token types
+makes existing raw queries fail until rewritten. The connection test checks metric reading only.
+
+As code (test file; `integration` is the key of the connection's own file, so a New Relic connection
+exported by `pull` is `new-relic`). Leaving `apm` out never changes the attachments; only `apm: []` detaches:
+
+```yaml
+apm:
+  - integration: maxoperf://apm-integration/datadog
+    traceSamplePercent: 100   # sendMetrics, tagRequests default true; sendMarkers defaults to the connection's
+    queries:
+      - { key: cpu, preset: cpu, service: checkout }
+      - { key: queue_depth, label: Queue depth, unit: msgs, query: 'avg:rabbitmq.queue.messages{queue:orders}' }
+```
+
+A single-test export omits `apm` (warning `apm_section_requires_workspace_export`); export the workspace to
+get it. A connection that cannot be exported (secret deleted) is left out with a warning, and applying that
+file detaches it.
+
+Tool arguments (all take `workspace_id` except `get_test_apm`, `set_test_apm` and `get_run_apm`; `upsert_*` creates when the id is omitted, patches when sent; writes need workspace admin):
 
 | Tool | Args | Returns |
 |------|------|---------|
@@ -494,10 +542,13 @@ Tool arguments (all take `workspace_id`; `upsert_*` creates when the id is omitt
 | `list_alert_maintenance_windows` | | `{windows}` with derived `state` |
 | `upsert_alert_maintenance_window` (write) | `window_id?`, `name`, `scope_kind`, `tag_filter?`, `starts_at`, `ends_at` | the window |
 | `delete_alert_maintenance_window` (write) | `window_id` | deleted |
-| `list_apm_integrations` | | `{integrations, deliveryEnabled:false}`; `status` is `configured`/`verified`/`needs_attention` |
-| `upsert_apm_integration` (write) | `integration_id?`, `provider` (`datadog`/`grafana_cloud`/`new_relic`/`honeycomb`, create only), `site?`, `api_key_secret_id` (a workspace secret id), `send_markers?`, `tags?` | the integration |
+| `list_apm_integrations` | | `{integrations, deliveryEnabled}`; `status` is `configured`/`verified`/`needs_attention`, `deliverySupported` per provider |
+| `upsert_apm_integration` (write) | `integration_id?`, `provider` (`datadog`/`new_relic`/`dynatrace`/`grafana_cloud`/`honeycomb`, create only), `site?`, `api_key_secret_id` (a workspace secret id), `query_secret_id?`, `account_id?`, `entity_selector?`, `send_markers?`, `tags?` | the integration |
 | `delete_apm_integration` (write) | `integration_id` | deleted |
-| `test_apm_integration` (write) | `integration_id` | `{supported, ok, message, integration}`; real check only for `datadog`/`honeycomb` |
+| `test_apm_integration` (write) | `integration_id` | `{supported, ok, message, checks, integration}`; ingest and query checks for `datadog`/`new_relic`/`dynatrace` |
+| `get_test_apm` | `test_id` | `{attachments, presets}` |
+| `set_test_apm` (write) | `test_id`, `attachments[]` (`integration_id`, `send_metrics?`, `send_markers?`, `tag_requests?`, `trace_sample_percent?`, `queries?` of `{key, label?, unit?, preset?, service?, query?, entity_selector?}`) | `{attachments, presets}`; whole-set replace; unknown or camelCase fields are refused; omitted `queries` are removed, omitted `send_markers` keeps the current value, other omitted settings reset |
+| `get_run_apm` | `run_id` | `{targets, tagging}`; each direction is `{status, lastSuccessAt, lastError}` |
 | `list_git_connections` | | `{connections, syncEnabled:false}` |
 | `upsert_git_connection` (write) | `connection_id?`, `provider` (`github`/`gitlab`/`bitbucket`), `repository` (`owner/name`), `branch`, `test_path`, `run_on` (`push`/`pull_request`/`manual`) | the connection |
 | `delete_git_connection` (write) | `connection_id` | deleted |
@@ -1245,7 +1296,7 @@ validation message — read it and fix the layout rather than guessing again fro
 
 Every resource kind (tests, configs, virtual services, fleets, alert rules, datasets and more) has a file format. `list_resource_kinds` returns the kinds (kind, plural = the `.maxoperf/<plural>/` directory, scope, apply order, schema URL); `get_resource_schema {kind, version?}` returns the published JSON Schema to author or validate a file against.
 
-- `export_resource {kind, id}` returns `{ kind, id, key, placement, filename, yaml, files }` for one resource by its entity id (never a `maxoperf://` URI). Without `id` it exports many (`workspace_id`, `project_id`, `kind` narrow it) as `{ documents, files, skipped, truncated, nextCursor }`. If `truncated` is true the export is incomplete: call again with `cursor = nextCursor` until `truncated` is false, and say so rather than presenting a partial result as complete. `skipped` lists what could not be exported (`{kind, count, reasons:["forbidden"]}` = resources the caller cannot view). A resource you cannot view is a 404; one the format cannot express exactly is `422 EXPORT_UNSUPPORTED_RESOURCE` (relay `details.reasons`). Secret values are never exported, only `valueFrom` bindings. `export_test_as_code` keeps its older behaviour; for the tests it refuses (vario, builder, functional, browser) use `export_resource` with `kind: test`.
+- `export_resource {kind, id}` returns `{ kind, id, key, placement, filename, yaml, files }` for one resource by its entity id (never a `maxoperf://` URI). Without `id` it exports many (`workspace_id`, `project_id`, `kind` narrow it) as `{ documents, files, skipped, truncated, nextCursor }`. If `truncated` is true the export is incomplete: call again with `cursor = nextCursor` until `truncated` is false, and say so rather than presenting a partial result as complete. `skipped` lists what could not be exported (`{kind, count, reasons:["forbidden"]}` = resources the caller cannot view). A resource you cannot view is a 404; one the format cannot express exactly is `422 EXPORT_UNSUPPORTED_RESOURCE` (relay `details.reasons`). Secret values are never exported, only `valueFrom` bindings. `export_test_as_code` keeps its older behaviour; for the tests it refuses (vario, builder, functional, browser) use `export_resource` with `kind: test`. `skipped` can also carry warnings for documents that **were** exported (for example `apm_section_requires_workspace_export`).
 - References between resources are `maxoperf://<kind>/<key>` URIs (`maxoperf://<kind>/name:<name>` for a target that is not exported). Apply order follows the kind order from `list_resource_kinds` (lower first), so bind a virtual service, secret or config to a test by reference in the test file.
 - Applying: plan and apply run in the `maxoperf` CLI or the GitHub Action (`maxoperf plan`, `maxoperf apply`, `--prune`), never through MCP, because they need the repo files and a client-side engine. Through MCP, create or update with the per-resource tools (`create_test`, `create_config_value`, `upsert_alert_rule`, ...). `list_tests` takes `tag` (repeatable, matches ANY).
 - The ownership ledger (`/v1/resources/ledger*`: which repo file owns which resource, plus the sync lock) is engine-internal. `call_platform_api` may read it with GET, but every write (PUT/POST/PATCH/DELETE) is rejected: the engine writes it with its own CLI key, and an agent that could write it could forge or steal prune ownership (the ability to make `--prune` delete a resource).

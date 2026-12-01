@@ -247,7 +247,7 @@ A **running** run can be steered live (`get_live_controls` first) — see "Live 
 `reference/platform-features.md`.
 
 Dependencies, EUX probe, workspace notification rules: `reference/platform-features.md`.
-Workspace alerts, APM integrations, Git connections (config only, nothing evaluated/synced yet): `reference/platform-features.md`.
+Alerts, Git (config only), APM (Datadog/New Relic/Dynatrace deliver): `reference/platform-features.md`.
 CI/CD: `reference/ci-cd.md`.
 
 ## Non-negotiables (never violate these)
