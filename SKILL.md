@@ -241,7 +241,9 @@ themselves, not a MaxoPerf test), **virtual services** (mock/simulate a target's
 **PDCs**/execution locations (where any of those physically run) plus on-demand **browser
 inspection** (`inspect_url`, for JS-rendered pages `read_page_dom` can't see). Reach for these
 during intake/setup, not instead of the test loop — see `reference/platform-features.md` for the
-decision table and `reference/mcp-tools.md` for exact args.
+decision table and `reference/mcp-tools.md` for exact args. Step-by-step fleet, virtual-service,
+tunnel and failure-triage recipes (the same lifecycle the IDE extensions run) are in
+`reference/agent-recipes.md`.
 
 A **running** run can be steered live (`get_live_controls` first) — see "Live controls" in
 `reference/platform-features.md`.

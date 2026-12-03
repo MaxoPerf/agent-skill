@@ -234,16 +234,16 @@ Args: `reference/platform-features.md`. Account: `list_account_tags`, `rename_ac
 
 ## Guided prompts (chat-only clients: Claude Desktop, ChatGPT)
 
-Text-only recipes (no network calls) for clients without filesystem access:
+Text-only recipes for clients without filesystem access. They make no network calls.
 
 | Prompt | Args | Purpose |
 | --- | --- | --- |
-| `plan-and-build-test` | `{ goal, target? }` | Turns a plain-language goal into the project → test → upload_test_file → run sequence. |
-| `choose-executor` | `{ test_kind }` | Recommends an engine/executor with rationale (mirrors `reference/engines.md`'s decision table). |
-| `scan-endpoints-for-hotspots` | `{ openapi_or_paste }` | Ranks likely hotspots from an OpenAPI spec or pasted endpoint list. |
-| `setup-secrets-and-envs` | `{ test_id }` | Guides secrets/multi-env setup before the first run. |
-| `diagnose-run-failure` | `{ run_id }` | Ranked root cause: app error vs failed assertion/SLO vs runner under-provisioning (VU shortfall) vs external dependency. |
-| `explain-run-anomalies` | `{ run_id }` | Explains each outlier with a likely cause, correlated to errors/runner health. |
+| `plan-and-build-test` | `{ goal, target? }` | Maps a goal to project → test → upload_test_file → run. |
+| `choose-executor` | `{ test_kind }` | Explains the engine choice using `reference/engines.md`. |
+| `scan-endpoints-for-hotspots` | `{ openapi_or_paste }` | Ranks hotspots from OpenAPI or pasted endpoints. |
+| `setup-secrets-and-envs` | `{ test_id }` | Sets up secrets and environments before running. |
+| `diagnose-run-failure` | `{ run_id }` | Ranks app errors, failed assertions or SLOs, VU shortfalls, and dependencies. |
+| `explain-run-anomalies` | `{ run_id }` | Correlates outliers with errors and runner health. |
 
 ## Response shaping
 

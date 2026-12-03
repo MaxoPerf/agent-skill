@@ -18,6 +18,7 @@ const REQUIRED_FILES = [
   'reference/engines.md',
   'reference/hotspot-patterns.md',
   'reference/mcp-tools.md',
+  'reference/agent-recipes.md',
   'reference/platform-features.md',
   'install/claude-code.md',
   'install/cursor.md',
