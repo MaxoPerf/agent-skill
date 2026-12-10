@@ -1102,7 +1102,7 @@ When the user describes a browser flow as numbered lines ("1 go to … 2 add an 
 `test_id` and the lines, then poll `get_browser_steps_compile` (`session_id` + `compile_id` from the start
 reply, every ~5-10 s) until `state` is `done`. It drives a real cloud browser (billed on `loadrigo_tokens`),
 creates a new version on every compile. A successful compiled-only version becomes active by default.
-Versions with Runtime AI steps are saved inactive for review.
+Versions with Runtime AI steps are saved inactive for review. Only the console can replace a running compile; polling a replaced one may return `AI_STEPS_COMPILE_NOT_FOUND` (404). A blocking compile during a running one answers `AI_STEPS_COMPILE_IN_PROGRESS`. Recompile keeps hint, pick, mode and answer and asks before replacing a hand edit. Directive changes compile after a pause; Save stores them. API/CLI/MCP edits start nothing. Cloud compile starts without cookies; Your Chrome retains them. Runtime `type` requires `act` approval and `read` requires `assert`; only non-sensitive values fill instructions.
 Not available to guest trials. `start_` returns in under ~45 s: `{state:"running", sessionId, compileId}`, or
 `{state:"warming", sessionId}` while the cloud browser boots (nothing started yet: call `start_` again with
 the same arguments). `compile_browser_steps` is the same compile as one call that blocks up to 5 min; prefer
@@ -1121,8 +1121,8 @@ colon (`If …:`, `Otherwise:`, `Repeat N times:`) to make a conditional or loop
 down` is the one-line form. Lines in a branch that was not taken while compiling come back `resolved_live` with
 `not verified: …` or `skipped` with `not verified: … missing from the test until compiled`: show those to the
 user, never report them as passing. There is no repeat-until, for-each, drag, upload or native dialog. In the
-user's own Chrome (the extension) scroll/script steps, remembered values, `If` blocks and window/frame
-switching fail by name with `not supported in Your Chrome: <action>`; hover, right-click and `Repeat` work.
+user's own Chrome (the extension) scroll/script steps, `If` blocks and window/frame
+switching fail by name with `not supported in Your Chrome: <action>`; hover, right-click, remembered values and `Repeat` work. Remembered values in Your Chrome require extension 1.3.0 with the variables capability; script steps and `vars` are unavailable during compile, though replay runs scripts with consent. A cookie cannot be set from a secret or sensitive variable there. Captured cookie or storage values and derived values stay on their capture host, including go/open-window destinations and replay scripts.
 
 | Tool | Args | Returns |
 |------|------|---------|
@@ -1141,8 +1141,10 @@ is evaluated during an
 authorized test run. Runtime AI uses redacted visual and DOM evidence from the executing browser.
 
 Export a versioned browser test with the resource exporter to get its `aiStepVersion` snapshot.
-A file carrying the snapshot uses `schemaVersion: '1.2'` and `type: browser-ai-version`. The
-destination remains a single test. Older readers reject the file type before apply.
+A versioned snapshot uses `type: browser-ai-version`. The browser-variable examples use
+`schemaVersion: '1.7'`. Use a CLI, GitHub Action and API that support those fields, and a runner image
+that supports the test's required capabilities. Legacy snapshots can use `schemaVersion: '1.2'`. The
+destination remains a single test. Older readers can reject newer fields before apply.
 If the version begins with a literal HTTP(S) navigation, the export includes that step in `browserSteps`.
 CLI or GitHub Action apply uses `browserSteps` to create a missing test. To supply creation data
 yourself, declare a model with one literal HTTP(S) `go` step. A snapshot file without `browserSteps`
@@ -1155,7 +1157,8 @@ into an existing test, use `import_browser_step_version` or
 ### Per-step modes, questions, scenarios and compile on run
 
 - A line may compile to many steps. Each step is Compiled (native, fastest, may lag the latest page) or Runtime
-  (decided again on each step execution, slower; only click, scroll and check). `compiled` / `runtime` per line
+  (decided again on each step execution, slower; act and assert modes cover clicks, scrolling and checks,
+  and v2 also supports type and read). `compiled` / `runtime` per line
   override with `@compiled` / `@runtime`. Per-step modes and questions exist only where `/v1/ai-steps/capabilities`
   reports `stepModes: true`; otherwise a doubt fails the line with its reason.
 - `scenario_id` compiles `lines` into that scenario and preserves the others. A scenario with hand-built steps
@@ -1182,24 +1185,25 @@ into an existing test, use `import_browser_step_version` or
 | Tool | Args | Returns |
 | --- | --- | --- |
 | `get_runtime_ai_authorization` | `{test_id}` | Availability, evidence and decision policy, and saved approval |
-| `set_runtime_ai_authorization` | `{test_id, policy_version, modes, origins, confirmed: true}` | Updated approval |
+| `set_runtime_ai_authorization` | `{test_id, policy_version, modes, origins?, confirmed: true}` | Updated approval; `anySite` and a notice when origins are empty |
 | `quote_runtime_ai` | `{test_id}` | Decision and token bounds for the active version, or `null` |
 | `list_runtime_ai_results` | `{run_id, limit?, cursor?}` | Redacted outcomes, reasons, and timings with `nextCursor` |
 
 1. Read `get_runtime_ai_authorization` for the test. Review the saved step version, then show the
    user the modes (`act` or `assert`), exact HTTP(S) origins, decision limit, and redacted evidence
-   policy. Runtime AI evidence has no raw retention.
+   policy. Runtime AI evidence has no raw retention. Runtime AI sends a redacted viewport image and limited page structure of the pages a run visits to the AI provider. MaxoPerf retains the run outcome, timing, and usage metadata. With no allowed origins this includes every site the run visits, including pages behind a login.
 2. With explicit user approval, call `set_runtime_ai_authorization` with `confirmed: true`, the
-   policy version from the read, and the agreed modes and origins. The API requires test editor
-   access. Revocation also requires confirmation. Send empty `modes` and `origins` to revoke even
-   when Runtime AI is unavailable.
+   policy version from the read, and the agreed modes and origins. `origins` is optional: omit it
+   (or send `[]`) with non-empty `modes` to allow any site, and show the user this first: "Any site. Runtime AI sends a redacted viewport image and limited page structure of every site the run visits to the AI provider."
+   The API requires test editor access. Revocation also requires confirmation. Send empty `modes`
+   to revoke even when Runtime AI is unavailable.
 3. Activate the reviewed version with `activate_browser_step_version`. Before starting the run,
    call `quote_runtime_ai` to check admission and show the upper bounds for decisions and tokens.
    A `null` response means the active test has no Runtime AI steps. For Runtime AI results, call
    `list_runtime_ai_results` with the run ID and follow `nextCursor`.
 
 The equivalent CLI commands are `maxoperf runtime-ai-authorization test TEST_ID`,
-`maxoperf set-runtime-ai-authorization test TEST_ID --yes --policy-version 1 --modes '["assert"]' --origins '["https://shop.example.test"]'`,
+`maxoperf set-runtime-ai-authorization test TEST_ID --yes --policy-version 1 --modes '["assert"]' --origins '["https://shop.example.test"]'` (leave `--origins` out to allow any site),
 `maxoperf activate-step-version test TEST_ID VERSION_ID`,
 `maxoperf runtime-ai-quote test TEST_ID --json`, and
 `maxoperf runtime-ai-results run RUN_ID`. Use the policy version returned for your test. CLI results
