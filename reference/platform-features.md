@@ -1222,6 +1222,26 @@ Starting again while the SAME test's compile runs returns the same `running` + `
 A compile running for a DIFFERENT test answers `AI_STEPS_COMPILE_IN_PROGRESS` (it is never replaced; the message
 carries its `sessionId`/`compileId`): poll that one, or wait a minute and call `list_browser_step_versions` to find the new version.
 
+## Flows and page map (AI browser steps)
+
+Flows are named, versioned blocks of compiled steps a test runs with a `Use <name>` line; the page map names
+the elements the compiler found, so one locator fix reaches every test. All tools take `workspace_id`
+(except the single-test form of `update_tests_to_latest`). Guide: `reference/browser-tests.md` (section "Reuse steps").
+
+| Tool | Args | Returns / notes |
+| --- | --- | --- |
+| `list_flows` | `{ workspace_id, q?, page?, page_size? }` | `{ items: [{ id, name, description, latestVersion, usedBy, behind }], total }` |
+| `get_flow` | `{ workspace_id, flow_id, version? }` | The flow (params, versions) or one version (source, steps, params) |
+| `save_flow_from_test` | new: `{ workspace_id, test_id, version_id, name, line_ids[], description?, replace_lines? }`; new version: `{ workspace_id, test_id, version_id, flow_id, base_version, edit_line_id }` | `{ flow, testVersion? }` / `{ version, testVersion }`. `FLOW_NAME_TAKEN`, `FLOW_LINES_INVALID`, `FLOW_VERSION_CONFLICT` (`details.latest`) |
+| `update_flow` | `{ workspace_id, flow_id, name?, description? }` | The flow. Tests keep their pin until updated |
+| `delete_flow` | `{ workspace_id, flow_id, force? }` | `{ flowId, deleted }`; `409 FLOW_IN_USE` lists the tests unless `force` |
+| `get_flow_usage` | `{ workspace_id, flow_id }` | `{ tests: [{ testId, name, pinnedVersion, behind }] }` |
+| `update_tests_to_latest` | `{ test_id, flows?, page_map? }` or `{ workspace_id, flow_id \| element_id, test_ids[] (<=50) }` | New active test version; the bulk forms return `{ results: [{ testId, ok, versionId?, code? }] }`. `FLOW_UP_TO_DATE`, `PAGE_MAP_UP_TO_DATE`, `FLOW_PARAM_MISSING` |
+| `get_page_map` | `{ workspace_id, q? }` | `{ pages: [{ id, name, urlPattern, elements: [{ id, name, locators, revision, usedBy, behind }] }] }` |
+| `get_page_map_element_usage` | `{ workspace_id, element_id }` | `{ tests: [{ testId, name, pinnedRevision, behind }] }` (flows not counted) |
+| `update_page_map_element` | `{ workspace_id, element_id, name?, locators?, merge_into?, delete? }` | A locator change marks tests "Update available"; then call `update_tests_to_latest` |
+| `update_page_map_page` | `{ workspace_id, page_id, name?, url_pattern?, title_pattern?, delete? }` | `PAGE_MAP_PAGE_IN_USE` blocks delete |
+
 ## Deleting things (soft delete)
 
 Tests, runs, PDCs and teams are **soft-deleted**: hidden from lists and not reachable by id, never physically removed. `delete_test {test_id}` and `delete_run {run_id}` (also on Loadrigo) are blocked while a run is in progress / the run is not finished (409 `TEST_HAS_ACTIVE_RUN`, `RUN_NOT_TERMINAL`); a test used by a VarioTest is blocked (`TEST_IN_VARIOTEST`). A deleted test's past runs stay visible, labelled as a deleted test. `delete_private_datacenter` (409 `PDC_IN_USE` with a blocker list) and `delete_team` (409 `SYSTEM_TEAM`) need `confirm_name` equal to the entity name and are **not** on Loadrigo. CLI: `maxoperf delete test|run|pdc|team <id>`.

@@ -191,6 +191,16 @@ Update pinned runner images and the CLI for these steps. Managed AWS and private
 
 Hidden, disabled, covered or stale elements retry for 10 seconds from first attempt. Missing elements retain the implicit wait (30 seconds unless configured) without another retry. `waitFor` retains its timeout; wait until clickable waits for coverage to clear until timeout and passes as before if only coverage remains. Compile waits at least 10 seconds or the test timeout. If only readiness remains false after 10 seconds and the browser reports no error, the action proceeds as before; covered clicks still fail natively in load runs and cloud compile. Old images retain their behavior and hand-written Taurus YAML is unaffected.
 
+## Reuse steps: flows and the page map
+
+Interactive AI-step tests can share steps. In plain-English lines:
+
+- `Use login` runs the saved flow `login`; `Use login with USER=bob` sets its parameters (`PASSWORD=secret:shop-password` passes a workspace secret). A flow cannot contain `If`/`Repeat` blocks or runtime-AI lines, and flows nest at most 5 levels.
+- Save lines as a flow with `save_flow_from_test` (`replace_lines` swaps them for one `Use` line). Fix a flow with the same tool and `flow_id` + `base_version` + `edit_line_id` (the open "Edit flow" block). A test keeps its pinned flow version: a newer one shows as "Update available" until `update_tests_to_latest`.
+- The page map names every page and element the compiler saw. Do not edit a locator test by test: `get_page_map`, then `update_page_map_element` with the new `locators`, then `update_tests_to_latest` for the tests that use it (`get_page_map` shows `behind`). `merge_into` joins duplicates on one page.
+- Updates are new active test versions; roll back with `activate_browser_step_version`. Console wording is "Update"; REST/CLI/MCP say `bump`.
+- CLI: `maxoperf get flow`, `maxoperf apply -f flow.yaml`, `maxoperf bump test <id> [--flows a,b] [--page-map]`, `maxoperf bump flow <name> --tests a,b`, `maxoperf delete flow <name> --yes [--force]`. The page map has no CLI kind.
+
 ## Dependency references (interactive `urlBase` / `go` / `openWindow`)
 
 A `go` step's `url` and an `openWindow` step's `target` (also the interactive HTTP builder's
