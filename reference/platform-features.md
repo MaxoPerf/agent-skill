@@ -797,6 +797,25 @@ A multi-runner run waits at a barrier: every runner finishes booting and loading
   that instant is unknown (sync start off or not applicable), so check that it is set.
 - Runners on old or pinned runner images, and runners without a control channel, start immediately and are not waited for. Single-runner runs and browser-fleet runs are unaffected.
 
+## Startup virtual user previews
+
+Use `preview_startup_vu_allocation { test_id }` to check a saved test's startup VUs before launch.
+A test editor can include `draft` overrides. For a test with no saved ID, use
+`preview_draft_startup_vu_allocation { project_id, draft }` with project editor permission. Supply
+the current test authoring inputs. `draft` accepts `engineKind`, `authoringMode`, `interactiveKind`,
+`browser`, `browsers`, `privateDatacenterId`, `loadProfile` and `locationPlan`. Send the full
+`loadProfile` and `locationPlan` objects when changing them. Use execution locations from
+`list_execution_locations`.
+
+An `exact` result gives the total and the location row, browser and runner slot breakdowns.
+A `native` result means the engine owns its startup load. An `unresolved` result means the
+server cannot determine the allocation yet, such as for an unsaved upload. For `invalid`,
+report the returned constraint or message. These tools leave the test and its runs untouched.
+After launch, read the run's startup allocation snapshot for the admitted distribution.
+
+The MaxoPerf CLI provides `preview-startup-vus test <id>` with optional `--data JSON|@file` overrides
+and `preview-draft-startup-vus test --project-id <id>` with the draft flags.
+
 ## Live controls (steering a running run)
 
 **What it is.** Changes applied to a run WHILE it runs, without restarting it: the virtual-user
@@ -823,11 +842,11 @@ run is not running).
 | Pause / resume | k6 (the `externally-controlled` executor), Locust, JMeter (Concurrency Thread Group), Gatling (with the helper) |
 | Properties, config files | Every executor (delivered as files a cooperating script reads; JMeter and Locust apply properties live) |
 
-**The split.** `total` and `requests_per_second` are fleet-wide totals: MaxoPerf divides them
-across the runners in `scope` (default: every runner) and returns `perRunner`. A share is rounded
-up and is never below 1, so if the divide is inexact the response has `clamped: true` and
-`effectiveTotal` — report that number, not the one you asked for. Properties and config files are
-not divided; every runner in scope gets the same values.
+**The split.** MaxoPerf allocates the requested VU total across live runners in `scope`, which
+defaults to the entire run. Report `allocation.shares` as runner counts grouped by assigned VUs.
+Use `perRunner` when the revision assigns the same VUs to every runner. Older revisions may carry
+`clamped: true`; use their recorded `effectiveTotal`. Throughput uses a uniform share and also
+reports `effectiveTotal` when it rounds. Every selected runner receives the same properties and files.
 
 **Throughput `0` means unlimited**, never "stop". To stop load without ending the run, use
 `pause_run`; `resume_run` returns to the exact pre-pause state rather than re-ramping. Always say
@@ -839,7 +858,8 @@ not divided; every runner in scope gets the same values.
 | --- | --- | --- |
 | `get_live_controls` | `{ run_id }` | What a RUNNING run lets you change right now: `{ writable, liveRunnerCount, controls: [{ kind, support, requires, requirementMet, payload }] }`. `support: null` = not available for this executor; `requirementMet: false` = the script lacks what `requires` names; `support.approximate: true` = MaxoPerf projects the number onto another lever (k6 throughput). **Call it before any live change.** |
 | `get_live_control_history` | `{ run_id, revision?, limit?, cursor? }` | The live-change audit trail, newest first (`revisions[]`, `nextCursor`). With `revision`: that change's per-runner acks (`acks[]`, `tally{ applied, failed, target }`) — how you confirm a change reached every runner. |
-| `set_live_virtual_users` (write) | `{ run_id, total, scope? }` | Changes the fleet-wide VU **total** mid-run; MaxoPerf divides it across the runners in `scope`. `202 { revision, runnerCount, matchedRunnerCount, perRunner, clamped?, effectiveTotal?, dispatchState, delivered }` — when `clamped` is true the share was rounded up (never below 1 per runner), so report `effectiveTotal`. Needs the right plan shape: JMeter a Concurrency Thread Group (`requires: jmeter.concurrency-thread-group`), Gatling the MaxoPerf helper (`requires: gatling.maxoperf-helper`), k6 the `externally-controlled` executor (`requires: k6.externally-controlled`); Locust needs nothing. Anything else is `422 CONTROL_PRECONDITION_UNMET` naming that id. |
+| `preview_live_virtual_users` | `{ run_id, total, scope? }` | Requires run controller permission. Returns `{ runnerCount, minimum, maximum, feasible, allocation }`; `allocation.shares` groups runners by their assigned VUs when feasible. The preview creates no revision. The MaxoPerf CLI subcommand is `preview-vus run <id> --total N [--scope JSON]`. |
+| `set_live_virtual_users` (write) | `{ run_id, total, scope? }` | Changes the VU total for the selected runners mid-run. A 202 includes the revision, delivery state and `allocation` with the exact total and groups `{ virtualUsers, runnerCount }`. Confirm application through the revision’s acknowledgements. `422 VU_TARGET_INFEASIBLE` reports the achievable minimum and maximum. JMeter requires a Concurrency Thread Group, Gatling the MaxoPerf helper, and k6 the `externally-controlled` executor. Locust needs no script precondition. |
 | `set_live_throughput` (write) | `{ run_id, requests_per_second, scope? }` | Fleet-wide RPS cap, divided across runners. **`0` = unlimited** (removes the cap; it never stops load — use `pause_run`). On k6 it is **approximate** (MaxoPerf moves VUs); say "≈" when you report it. Needs a rate lever in the plan: JMeter a Constant Throughput Timer (`requires: jmeter.throughput-timer`), Gatling the helper (`requires: gatling.maxoperf-helper`), k6 the `externally-controlled` executor (`requires: k6.externally-controlled`). **Locust has no throughput control at all** — the tool answers `422 CONTROL_UNSUPPORTED_FOR_EXECUTOR`. |
 | `set_live_properties` (write) | `{ run_id, properties: { key: "value" }, scope? }` | Sets engine properties every runner in `scope` receives (not divided). `maxoperf_*` keys are reserved. |
 | `set_live_config_files` (write) | `{ run_id, files: [{ name, content }], scope? }` | Drops data files (`.json`/`.yaml`/`.csv`/`.properties`, …) a cooperating script reads. Send plain-text `content`; the tool base64-encodes it. ≤256 KiB per file. |

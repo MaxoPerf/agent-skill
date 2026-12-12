@@ -245,8 +245,8 @@ decision table and `reference/mcp-tools.md` for exact args. Step-by-step fleet, 
 tunnel and failure-triage recipes (the same lifecycle the IDE extensions run) are in
 `reference/agent-recipes.md`.
 
-A **running** run can be steered live (`get_live_controls` first) — see "Live controls" in
-`reference/platform-features.md`.
+Before launch, preview the startup VU split. To check a proposed VU change while a run is active,
+load `reference/platform-features.md` with `get_agent_skill { section: "platform-features" }`.
 
 Dependencies, EUX probe, workspace notification rules: `reference/platform-features.md`.
 Alerts, Git (config only), APM (Datadog/New Relic/Dynatrace deliver): `reference/platform-features.md`.

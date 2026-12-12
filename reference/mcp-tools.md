@@ -65,7 +65,7 @@ All tools are called over `POST /mcp` (Streamable HTTP), authenticated with
 | `force_start_run` | `{run_id}` | platform-features.md (Sync) |
 | `add_runners` (write) | `{ run_id, additions: [{ location_plan_row_id, count }] }` | Scales up a live run at existing location-plan rows; added runners inherit the run's resolved size. Fleet run → 409 `not_applicable_for_fleet_run`. |
 
-Live controls steer a RUNNING run (`get_live_controls` first; `set_live_*`, `pause_run`/`resume_run`, `get_live_control_history`): args, `scope` and errors are in `reference/platform-features.md`.
+For live changes, call `get_live_controls` first. VU previews and live controls: `reference/platform-features.md`.
 
 ## Results
 
