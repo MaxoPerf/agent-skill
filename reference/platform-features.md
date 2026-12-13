@@ -1157,8 +1157,8 @@ switching fail by name with `not supported in Your Chrome: <action>`; hover, rig
 Cloud compile accepts per-line overrides such as `1: @compiled Open the home page` and
 `2: @runtime The main cover shows a family and pets`. Runtime results include `executionMode`
 and `runtimeReason`. Review the saved draft before a later compile replaces it. The saved instruction
-is evaluated during an
-authorized test run. Runtime AI uses redacted visual and DOM evidence from the executing browser.
+is evaluated during a
+test run. Runtime AI uses redacted visual and DOM evidence from the executing browser.
 
 Export a versioned browser test with the resource exporter to get its `aiStepVersion` snapshot.
 A versioned snapshot uses `type: browser-ai-version`. The browser-variable examples use
@@ -1200,33 +1200,27 @@ into an existing test, use `import_browser_step_version` or
 - Console authoring browsers run in the Shared Sandbox only, so authoring cannot reach private-datacenter-only
   targets. `inspect_url` and `browser_run` placement is unchanged.
 
-### Approve and run Runtime AI
+### Run Runtime AI
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `get_runtime_ai_authorization` | `{test_id}` | Availability, evidence and decision policy, and saved approval |
-| `set_runtime_ai_authorization` | `{test_id, policy_version, modes, origins?, confirmed: true}` | Updated approval; `anySite` and a notice when origins are empty |
+| `get_runtime_ai_authorization` | `{test_id}` | Whether Runtime AI can run for the test and why not (`availability`), evidence and decision policy; always authorized |
 | `quote_runtime_ai` | `{test_id}` | Decision and token bounds for the active version, or `null` |
 | `list_runtime_ai_results` | `{run_id, limit?, cursor?}` | Redacted outcomes, reasons, and timings with `nextCursor` |
 
-1. Read `get_runtime_ai_authorization` for the test. Review the saved step version, then show the
-   user the modes (`act` or `assert`), exact HTTP(S) origins, decision limit, and redacted evidence
-   policy. Runtime AI evidence has no raw retention. Runtime AI sends a redacted viewport image and limited page structure of the pages a run visits to the AI provider. MaxoPerf retains the run outcome, timing, and usage metadata. With no allowed origins this includes every site the run visits, including pages behind a login.
-2. With explicit user approval, call `set_runtime_ai_authorization` with `confirmed: true`, the
-   policy version from the read, and the agreed modes and origins. `origins` is optional: omit it
-   (or send `[]`) with non-empty `modes` to allow any site, and show the user this first: "Any site. Runtime AI sends a redacted viewport image and limited page structure of every site the run visits to the AI provider."
-   The API requires test editor access. Revocation also requires confirmation. Send empty `modes`
-   to revoke even when Runtime AI is unavailable.
-3. Activate the reviewed version with `activate_browser_step_version`. Before starting the run,
+1. Every test is authorized for Runtime AI; there is nothing to approve and no consent to ask for. Read
+   `get_runtime_ai_authorization` to see whether Runtime AI can run for the test and why not
+   (`availability`), plus the evidence and decision policy (30 decisions per run). Runtime AI evidence has
+   no raw retention. Runtime AI sends a redacted viewport image and limited page structure of the pages a run visits to the AI provider. MaxoPerf retains the run outcome, timing, and usage metadata. This includes every site the run visits, including pages behind a login.
+2. Activate the reviewed version with `activate_browser_step_version`. Before starting the run,
    call `quote_runtime_ai` to check admission and show the upper bounds for decisions and tokens.
    A `null` response means the active test has no Runtime AI steps. For Runtime AI results, call
    `list_runtime_ai_results` with the run ID and follow `nextCursor`.
 
 The equivalent CLI commands are `maxoperf runtime-ai-authorization test TEST_ID`,
-`maxoperf set-runtime-ai-authorization test TEST_ID --yes --policy-version 1 --modes '["assert"]' --origins '["https://shop.example.test"]'` (leave `--origins` out to allow any site),
 `maxoperf activate-step-version test TEST_ID VERSION_ID`,
 `maxoperf runtime-ai-quote test TEST_ID --json`, and
-`maxoperf runtime-ai-results run RUN_ID`. Use the policy version returned for your test. CLI results
+`maxoperf runtime-ai-results run RUN_ID`. CLI results
 fetch all pages by default. Pass `--cursor` to fetch one page starting at that cursor.
 
 Reference a secret by its workspace secret NAME in the line text ("login using secret1 and
@@ -1250,10 +1244,10 @@ the elements the compiler found, so one locator fix reaches every test. All tool
 
 | Tool | Args | Returns / notes |
 | --- | --- | --- |
-| `list_flows` | `{ workspace_id, q?, page?, page_size? }` | `{ items: [{ id, name, description, latestVersion, usedBy, behind }], total }` |
-| `get_flow` | `{ workspace_id, flow_id, version? }` | The flow (params, versions) or one version (source, steps, params) |
+| `list_flows` | `{ workspace_id, q?, page?, page_size? }` | `{ items: [{ id, name, description, compileMode, uses, latestVersion, usedBy, behind }], total }` (`compileMode` = `compiled` \| `onrun` \| `runtime`, see `reference/browser-tests.md`) |
+| `get_flow` | `{ workspace_id, flow_id, version? }` | The flow (params, `compileMode`, `uses`, versions) or one version (source, steps, params) |
 | `save_flow_from_test` | new: `{ workspace_id, test_id, version_id, name, line_ids[], description?, replace_lines? }`; new version: `{ workspace_id, test_id, version_id, flow_id, base_version, edit_line_id }` | `{ flow, testVersion? }` / `{ version, testVersion }`. `FLOW_NAME_TAKEN`, `FLOW_LINES_INVALID`, `FLOW_VERSION_CONFLICT` (`details.latest`) |
-| `update_flow` | `{ workspace_id, flow_id, name?, description? }` | The flow. Tests keep their pin until updated |
+| `update_flow` | `{ workspace_id, flow_id, name?, description?, compile_mode? }` | The flow. `compile_mode`: `compiled` \| `onrun` \| `runtime` (no new version; `FLOW_COMPILE_MODE_INVALID`). Tests keep their pin until updated |
 | `delete_flow` | `{ workspace_id, flow_id, force? }` | `{ flowId, deleted }`; `409 FLOW_IN_USE` lists the tests unless `force` |
 | `get_flow_usage` | `{ workspace_id, flow_id }` | `{ tests: [{ testId, name, pinnedVersion, behind }] }` |
 | `update_tests_to_latest` | `{ test_id, flows?, page_map? }` or `{ workspace_id, flow_id \| element_id, test_ids[] (<=50) }` | New active test version; the bulk forms return `{ results: [{ testId, ok, versionId?, code? }] }`. `FLOW_UP_TO_DATE`, `PAGE_MAP_UP_TO_DATE`, `FLOW_PARAM_MISSING` |
@@ -1261,6 +1255,24 @@ the elements the compiler found, so one locator fix reaches every test. All tool
 | `get_page_map_element_usage` | `{ workspace_id, element_id }` | `{ tests: [{ testId, name, pinnedRevision, behind }] }` (flows not counted) |
 | `update_page_map_element` | `{ workspace_id, element_id, name?, locators?, merge_into?, delete? }` | A locator change marks tests "Update available"; then call `update_tests_to_latest` |
 | `update_page_map_page` | `{ workspace_id, page_id, name?, url_pattern?, title_pattern?, delete? }` | `PAGE_MAP_PAGE_IN_USE` blocks delete |
+
+## Directive library (AI steps)
+
+A **directive** is guidance text for the AI compiler. The workspace **Directive library** stores named directives
+(name 1-80 characters, text 1-2000, at most 200 per workspace) so a test or line can reuse them. **Use is copy:** the
+console inserts the text into the test's directive (the "Directive for all steps" **Test setting**) or a line's guidance,
+and from then on the two are independent; editing or deleting a library entry never changes a test. Use it when the same
+guidance ("wait for spinners", "accept the cookie banner first") applies to many tests. (Not the `@` menu step-syntax snippets.)
+
+| Tool | Args | Returns / notes |
+| --- | --- | --- |
+| `list_directives` | `{ workspace_id, q?, page?, page_size? }` | `{ items: [{ id, name, text, updatedAt }], total, page, pageSize }` |
+| `get_directive` | `{ workspace_id, directive_id }` | The directive; `404 DIRECTIVE_NOT_FOUND` |
+| `create_directive` | `{ workspace_id, name, text }` | The directive. `DIRECTIVE_NAME_TAKEN`, `DIRECTIVE_NAME_INVALID`, `DIRECTIVE_TEXT_INVALID`, `DIRECTIVE_LIMIT_REACHED` |
+| `update_directive` | `{ workspace_id, directive_id, name?, text? }` | The directive; send at least one (`DIRECTIVE_UPDATE_EMPTY`) |
+| `delete_directive` | `{ workspace_id, directive_id }` | `{ directiveId, deleted }`; soft delete, tests that copied the text are unaffected |
+
+As code: `maxoperf get directives`, `maxoperf apply -f directive.yml` (`kind: directive`, `name`, `text`), `maxoperf delete directive <name> --yes`; `export_resource` exports them. Console: Directives in the workspace nav. Docs: `/docs/console-guide/ai-steps/#directive-library`.
 
 ## Deleting things (soft delete)
 

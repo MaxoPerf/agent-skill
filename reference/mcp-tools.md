@@ -253,7 +253,7 @@ payload is genuinely needed (e.g. debugging a specific field).
 
 ## AI browser steps
 
-AI step tools: see `platform-features.md`. Get explicit consent before changing Runtime AI approval.
+AI step tools: see `platform-features.md`. Runtime AI needs no approval.
 
 ## Error envelope
 
