@@ -1,5 +1,8 @@
 # Browser tests — every supported shape, and the traps
 
+All browser tests (every engine, including `k6/browser`) need the plan's **Browser testing** entitlement at
+save and at every run start: 403 `BROWSER_TESTING_NOT_ENTITLED`.
+
 Grounded in TASK-1218's live browser matrix (`e2e/browser-matrix/`, 7 forms × chrome/edge/firefox
 × happy/fail = 42 cells). Every claim here was confirmed on a real run against a real browser,
 not inferred from source. Where something is NOT supported, that is stated plainly.
@@ -24,6 +27,14 @@ a different shape. The platform detects the shape from content and wraps it when
 - A Selenium **bare** script is wrapped in a generated `test_maxoperf_entry.py` using
   `runpy.run_path(..., run_name='__main__')` — the `run_name` is what makes an
   `if __name__ == '__main__':` guard actually fire (unwrapped: `Nothing to test`).
+
+## k6/browser
+
+A k6 script importing `k6/browser` is a browser test. It needs `loadOwner: script` and
+`browserVirtualUsers` of at least 1 (see platform-features "k6 scripts"). Chrome only. The scenario name is
+the transaction name. Video, step timeline, HAR and console are captured for at most the first 64 browser
+VUs on each runner (noted in the run log). Typed values (`fill`, `type`) are not shown in step names. A
+`.tar` archive entrypoint has no step timeline.
 
 ## Playwright: which file runs, and the user's own config
 

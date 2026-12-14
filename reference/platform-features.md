@@ -1065,8 +1065,13 @@ is stored. Errors:
 `validation.importWarnings` (`get_test`) mixes three kinds of `{ code, message, count? }`; the tool returns them split
 (`count` on a `…_TRUNCATED` row = how many it stands for):
 
-- `notEnforced` — thresholds that could not be copied (custom metrics, `checks`, min/max/med, `==`,
-  non-literal options, an unreadable script; `K6_THRESHOLD_WARNINGS_TRUNCATED` = more than listed).
+- `notEnforced` — thresholds that could not be copied: tag filters on `http_req_duration`,
+  `http_req_failed` or `http_reqs`; `min`/`max`/`med` on `http_req_duration`; tag filters on tags that are
+  not collected; metrics of unknown type; `==` other than `rate==1` on a rate metric (such as `checks`) and
+  `http_req_failed: rate==0`; non-literal options; an unreadable script
+  (`K6_THRESHOLD_WARNINGS_TRUNCATED` = more than listed). Thresholds on custom metrics, `checks` and other
+  k6 metrics are copied as `k6:` criteria, for an existing test on its next upload or re-sync (notice
+  `K6_THRESHOLDS_ADDED`).
   **Nothing enforces them** (an unreadable script keeps its earlier copies, above). Any code not named below lands here.
 - `copiedWithChanges` — copied and enforced, with a change: `K6_DELAY_ABORT_EVAL_DROPPED` (its
   `delayAbortEval` is not applied), `K6_THRESHOLD_NOTES_TRUNCATED` (more such notes than listed).
@@ -1347,6 +1352,46 @@ Two-chart example (line + treemap), from a latency + error dashboard:
 
 An invalid `layout` comes back as a normal tool error (`isError: true`) with the server's
 validation message — read it and fix the layout rather than guessing again from scratch.
+
+## k6 scripts: load owner, versions, files, metrics and browser
+
+**Load owner** (`loadProfile.loadOwner`; MCP `load_owner`): `platform` (MaxoPerf's virtual users,
+ramp-up and duration drive the script), `script` (the script's own `options` run) or `auto` (resolved once
+at the first validation: `script` when the options declare `vus`, `duration`, `stages` or `scenarios`).
+MCP `create_test` sends `auto` for a single k6 or taurus test with no owner. CLI, GitOps and plain API
+writes never add it, so those tests behave as `platform`.
+
+With `script`, `virtualUsers` is the **declared peak** and `durationSeconds` the **declared maximum
+duration**, `browserVirtualUsers` the declared browser peak. Billing uses the declared peak. Written values
+are kept. They are filled once from the script only when an agent (or the console) gave none; CLI and GitOps
+writes are never filled. A run stops when observed VUs or time exceed the declaration. Add runners is
+refused for script-owned runs, and `setup`, `teardown` and `handleSummary` run once on every runner.
+
+Error codes: `SCRIPT_LOAD_EXCEEDS_DECLARED` (422 at run start; raise the declared values),
+`K6_LOAD_DECLARATION_REQUIRED` (script unreadable; write the values), `K6_BROWSER_REQUIRES_SCRIPT_LOAD`,
+`K6_BROWSER_DECLARATION_REQUIRED` (write `browserVirtualUsers` of at least 1), `LOAD_OWNER_INVALID`,
+`RUNNERS_EXCEED_LOAD`. Every browser test (any engine) needs the plan's Browser testing entitlement at save
+and run start: 403 `BROWSER_TESTING_NOT_ENTITLED`.
+
+**Version** (`k6Version`, MCP `k6_version`): `"1"` (default) or `"2"`. `"2"` has no live VU, throughput or
+pause controls and refuses `externally-controlled` scenarios.
+
+**Files**: keep the relative paths the script imports (`lib/helpers.js`, `data/users.csv`). MCP
+`upload_test_file` takes `path`; CLI `maxoperf upload test-file <test> <file> --role test_asset --path
+lib/helpers.js`. On a test with folder paths, upload with `path`, and delete with `call_platform_api`
+`DELETE /v1/tests/{testId}/files/{fileId}` and `query: {"tree": true}` (otherwise 400
+`TEST_FILE_PATH_INVALID`). A `k6 archive` `.tar` can be the entrypoint; its custom metrics have unknown
+type. Files the script writes in its working directory (`handleSummary`, `page.screenshot`) become run
+artifacts.
+
+**Metrics**: every k6 metric is queryable as `k6:<metric>` (`k6:checks`, `k6:ws_connecting`, custom ones):
+MCP `get_metrics_catalog` (`origin: "k6"`) then `query_run_metrics`; CLI `maxoperf metrics-catalog run` and
+`maxoperf metrics run`.
+
+**Criteria**: `subject = k6:<metric>[{key:value,...}]:<agg>`, for example `k6:checks:rate` or
+`k6:ws_connecting{scenario:chat}:p95`. `agg`: `count`, `sum`, `per_second`, `rate`, `value`, `min`, `max`,
+`avg`, `med`, `p<N>`. A criterion with no data passes with a warning: status `skipped` with
+`notEvaluatedReason` (`no_data`, `series_folded`, `unknown_type`), shown as not evaluated, never as passed.
 
 ## Resources as code (export, schemas, applying)
 
