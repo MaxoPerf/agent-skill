@@ -298,6 +298,55 @@ rename `requiredState`→`required_state`, `newState`→`new_state`, `afterLast`
 `bodyTemplate`→`body_template`, `sessionKey`→`session_key` (a camelCase key is rejected as
 unrecognized, never silently dropped).
 
+**Branches (if / else-if / otherwise).** `cases[]` is evaluated top to bottom; the first match wins
+and the transaction's `response` is Otherwise. `match: "any"` makes one `when` condition enough
+(default `"all"`). A branch may carry its own `captures[]` and `then_ops[]` (API `thenOps`); they run
+only when that branch wins, after the transaction's own.
+
+**Scripts.** Use one only when branches, captures, counters and templates cannot express the logic.
+Three slots share one contract: `script` on a transaction (runs after the branch is picked), and
+`hooks.before` ("Before every request") / `hooks.after` ("After every response") on the virtual
+service. The source is a JavaScript function body with `ctx` in scope:
+
+| `ctx` | Content (all read-only) |
+| --- | --- |
+| `request` | `method`, `path`, `pathParams`, `query`, `headers`, `cookies`, `body` |
+| `state`, `session` | everyone values, this caller's values |
+| `response` | `status`, `headers`, `body` (absent in the before script) |
+| `vs` | this service: `id`, `name`, `url`, `hostname`, `customDomain` |
+| `services` | other live virtual services of the workspace by name: `url`, `hostname`, `status` |
+| `config`, `secrets` | workspace config values by key, secrets by name |
+
+Return `undefined` to change nothing, or
+`{ response?: { status, headers, body }, ops?: [{ op: "set"|"delete"|"increment"|"append"|"merge", scope: "global"|"session", key, value, by }] }`
+(an object `body` is sent as JSON; at most 20 ops). `Date` and `Math.random` work; no imports, `eval`,
+network or timers. Limits: 16 KiB, 50 ms CPU, 16 MiB. A failing script answers `500` with header
+`x-maxoperf-vs-error: script_error` and applies none of its ops. The script and the after script do
+not run when a fault or forwarded response is served, and a passthrough transaction cannot have a
+script. Secret values are masked in request logs and error messages, and viewers see dots in Try it.
+Never paste a secret value into a script: read it from `ctx.secrets`.
+
+```jsonc
+{ "name": "update_vs_transaction", "arguments": { "transaction_id": "vstx_...",
+  "script": { "source": "if (ctx.request.body.amount > 100) { return { response: { status: 402, body: { error: 'limit' } } }; }" } } }
+{ "name": "update_virtual_service", "arguments": { "virtual_service_id": "vs_...",
+  "hooks": { "before": { "source": "return { ops: [{ op: 'increment', scope: 'global', key: 'calls' }] };" }, "after": null } } }
+```
+
+`hooks` is replaced as a unit: send both slots you want to keep. Saving a script on a service that
+runs an old runtime answers `409 VS_RUNTIME_UPGRADE_REQUIRED`: call `deploy_virtual_service`, then
+save again. Preview unsaved code with `try_virtual_service` + `draft_transactions` / `draft_hooks`.
+
+**Script snippets** are saved scripts of a workspace, shared between virtual services:
+`list_vs_script_snippets` (with `snippet_id` for source, revisions and usage),
+`create_vs_script_snippet`, `update_vs_script_snippet`, `delete_vs_script_snippet`. Link one with
+`script` or a `hooks` slot set to `{ "snippet_id": "...", "revision_id": "<currentRevisionId>" }`.
+Links are pinned: editing or deleting the snippet changes nothing until the transaction is saved with
+a new revision. Reads return a link as `{source, snippetId, revisionId, ...}`; send back only
+`{snippet_id, revision_id}` (keep the link) or only `{source}` (detach). A link works only inside the
+snippet's workspace. The CLI reads and writes them with `maxoperf list|create|update vs-script-snippet`
+(plus `get` / `delete`; `--script` takes the source); virtual service files take `script`, `hooks` and `cases[].match` directly.
+
 **Trying it first.** `sandbox_vs_transaction` runs ONE transaction against a sample request and a
 sample starting state, without deploying anything or touching a real virtual service's data — its
 result is unchanged from Round 1 (`scenarioTransition`, no `diff`/`scenario`). `try_virtual_service`
