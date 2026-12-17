@@ -4,17 +4,17 @@ This page is the ground truth the `SKILL.md` workflow reads before it builds any
 calls `create_test`. Never invent an executor name or a `loadProfile` field — every value below is
 pinned to the MaxoPerf platform source and is kept honest by an automated lint test
 (`agent-skill/scripts/lint-engines.test.ts`) that fails the build if this page drifts from
-`SUPPORTED_TAURUS_EXECUTORS`.
+`SUPPORTED_ENGINE_EXECUTORS`.
 
-## Supported executors (`SUPPORTED_TAURUS_EXECUTORS`)
+## Supported executors (`SUPPORTED_ENGINE_EXECUTORS`)
 
-MaxoPerf runs tests through [Taurus](https://gettaurus.org/docs/ExecutionSettings/). The platform
+MaxoPerf runs tests through [MiniPerf](https://getminiperf.org/docs/ExecutionSettings/). The platform
 currently supports exactly these 22 executors. This is the **only** list of valid `engine_kind` /
 `executor` values — do not use anything outside it.
 
 <!-- executors:begin -->
 ab, apiritif, external, gatling, grinder, jmeter, junit, k6, locust, molotov,
-mocha, pbench, playwright, robot, scalable, selenium, siege, taurus, testng,
+mocha, pbench, playwright, robot, scalable, selenium, siege, miniperf-yaml, testng,
 tsung, vegeta, wdio
 <!-- executors:end -->
 
@@ -22,16 +22,16 @@ tsung, vegeta, wdio
 
 | Test kind | Executor | Why | Artifact |
 | --- | --- | --- | --- |
-| REST/HTTP API load or stress | `k6` (default) | Scriptable JS, strong checks/thresholds, great for CI gating | `*.k6.js` |
+| REST/HTTP API load or stress | `k6` (default) | Scriptable JS, strong checks/thresholds, CI gating | `*.k6.js` |
 | REST/HTTP API load, existing JMX assets | `jmeter` | Reuse an existing JMeter test plan as-is | `*.jmx` |
 | Browser user journeys (renders pages, runs client JS) | `playwright` (default) | Modern, fast, first-class browser recording/tiering support | Playwright `.ts`/`.js` script |
 | Browser user journeys, existing Selenium assets | `selenium` | Reuse an existing Selenium script | Selenium script |
-| Simple recorded click-path replay, no custom scripting | `side` recording via `selenium` family | Fastest to produce, no coding required | `.side` file |
+| Recorded click-path replay, no scripting | `side` recording via `selenium` family | Fastest to produce, no coding required | `.side` file |
 | Constant-throughput scripting in Python | `locust` | Python-native, good for teams already on Locust | `locustfile.py` |
 | Scala/Akka-style scripted load | `gatling` | Reuse an existing Gatling simulation | `*.scala` |
 
 The remaining executors (`ab`, `apiritif`, `external`, `grinder`, `junit`, `molotov`, `mocha`,
-`pbench`, `robot`, `scalable`, `siege`, `taurus`, `testng`, `tsung`, `vegeta`) exist for advanced
+`pbench`, `robot`, `scalable`, `siege`, `miniperf-yaml`, `testng`, `tsung`, `vegeta`) exist for advanced
 or legacy-asset cases — pick them only when the user already has a matching existing asset, or
 explicitly asks for that tool by name.
 

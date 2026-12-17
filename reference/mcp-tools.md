@@ -71,7 +71,7 @@ For live changes, call `get_live_controls` first. VU previews and live controls:
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `get_run_results` | `{ run_id, ...optional time-range/location/label/runner/scenario filters }` | KPI summary cards (throughput, latency, error rate, duration) — the run dashboard Overview tab. **Always pair this with the console deep link.** |
+| `get_run_results` | `{ run_id, ...optional time-range/location/label/runner/scenario filters }` | KPI summary cards (throughput, latency, error rate, duration) — the run dashboard Overview tab. `format: 'csv'`: per-label stats. **Always pair this with the console deep link.** |
 | `query_run_metrics` | `{ run_id, from?, to?, locations?, transactions?: 'all'\|'passed'\|'failed_error_code'\|'failed_assertion', queries: [{ query_id, metric_id, display_name?, aggregation, alignment, filters?, group_by?, rollup_scope? }], response_format? }` (≤12 queries, ≤5 filters/query, ≤3 group-bys/query; server caps each series at 300 groups) | Time series for the requested metric descriptors. Use `get_metrics_catalog` (or `get_run_results`) first to discover metric ids. `transactions` scopes every query in the call to that transaction outcome. |
 | `get_run_errors` | `{ run_id, response_format? }` | Error rows grouped by signature + category (`http_5xx\|http_4xx\|network\|assertion\|other`); concise top 25 groups. No rows → adds `failure`. Then `get_run_error_bodies { signature }`. |
 

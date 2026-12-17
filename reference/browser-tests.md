@@ -17,7 +17,7 @@ not inferred from source. Where something is NOT supported, that is stated plain
 | **Selenium test script** | `.py` with a `def test_*()` function | The user has a Selenium script already written as a test |
 | **Selenium bare script** | `.py` with top-level code or `if __name__ == '__main__':` | The user has an ordinary Selenium automation script |
 | **Interactive (scriptless)** | No file at all — `authoringMode: 'interactive'` + `browserSteps` | The user has no code and wants to describe a journey |
-| **Taurus YAML** | `entrypoint.yaml` referencing a script | Multiple scenarios/executions in one test |
+| **MiniPerf YAML** | `entrypoint.yaml` referencing a script | Multiple scenarios/executions in one test |
 
 **All of these are supported. Upload the user's script as-is** — never ask them to rewrite it into
 a different shape. The platform detects the shape from content and wraps it when needed:
@@ -40,7 +40,7 @@ VUs on each runner (noted in the run log). Typed values (`fill`, `type`) are not
 
 - **The uploaded script runs, whatever it is named.** `checkout.js`, `flow.ts` and `a.spec.ts` all
   work — the platform generates the `playwright.config.ts` that points at exactly that file, for a
-  bare upload AND for a Taurus YAML `executor: playwright` scenario `script:`. Never rename a file
+  bare upload AND for a MiniPerf YAML `executor: playwright` scenario `script:`. Never rename a file
   to `*.spec.ts` to "make it run".
 - **Keep the user's `playwright.config.*` — upload it as an asset, never as the entrypoint**
   (a config as entrypoint fails validation with `playwright_config_as_entrypoint`). It is wrapped,
@@ -84,9 +84,9 @@ VUs on each runner (noted in the run log). Typed values (`fill`, `type`) are not
   own runner group, and VU-hours stay the same. Errors: `BROWSERS_MISMATCH` (`browser` ≠
   `browsers[0]`), `BROWSERS_EXCEED_VUS` (each browser needs ≥1 VU), `BROWSER_NOT_STEERABLE` on save
   (`PATCH` once the script is uploaded) and at run start (a Selenium test that picks its own
-  browser — a bare script, or a Taurus YAML scenario with a `script:` or its own
+  browser — a bare script, or a MiniPerf YAML scenario with a `script:` or its own
   `browser`/`capabilities` — also a `browser_not_steerable` validation warning; select one browser,
-  or rebuild the flow as a Taurus `requests:` scenario or in the scriptless browser builder).
+  or rebuild the flow as a MiniPerf `requests:` scenario or in the scriptless browser builder).
   **Check `browsersSteerable` on `get_test` before sending more than one browser** — `false`
   means `browsers` takes a single entry.
 - Chromium-family launches without a `channel` (`chromium.launch()`, `launchPersistentContext`,
@@ -100,7 +100,7 @@ and `runnerFailures[]` (`runnerId`, `browser`, `cause`, `summary`, `detail`); `g
 attaches the same when the run has no error rows. `detail` is the engine's own error text
 (redacted, ≤1024 chars) — quote it. Named causes: `playwright_no_tests_found`, `script_load_error`,
 `script_dependency_missing`, `browser_launch_failed`, `browser_navigation_timeout`,
-`target_unreachable`, `script_error_all_iterations`, `engine_no_results`, `taurus_config_error`,
+`target_unreachable`, `script_error_all_iterations`, `engine_no_results`, `engine_config_error`,
 `runner_overloaded` (fewer browsers per runner / larger size). They cover Selenium too. A browser run where no iteration passed is `failed` with one of these causes even if the engine exited 0 (a Playwright run cut by its duration whose finished tests all failed also ends `failed`; one cut while a test is still running writes no result and still ends `passed`). Correlate
 further only when the cause is generic.
 
@@ -151,7 +151,7 @@ human-readable label matches zero KPI rows and the criterion can never breach.
 browser-driving code, and the API rejects `browser` for that engine. Use `selenium` for a
 steps-DSL browser test.
 
-**`.side` (Selenium IDE) and TypeScript *Selenium* scripts do not run.** bzt rejects `.side`
+**`.side` (Selenium IDE) and TypeScript *Selenium* scripts do not run.** the engine rejects `.side`
 outright and routes `.ts` to Playwright's runner. Tell the user to export a Selenium **Python**
 script, or use the interactive builder. Do not promise these.
 
@@ -202,7 +202,7 @@ Secrets, captured cookies or storage, scripts reading cookie or storage and deri
 
 Update pinned runner images and the CLI for these steps. Managed AWS and private datacenter support the capability; managed GCP and Azure refuse runs that need it. `BROWSER_VARIABLES_RUNNER_UNSUPPORTED` and `RUNTIME_AI_RUNNER_UNSUPPORTED` indicate missing capability. A 503 `RUNNER_CAPABILITY_CHECK_UNAVAILABLE` means the image check failed; retry, rather than treating it as unsupported.
 
-Hidden, disabled, covered or stale elements retry for 10 seconds from first attempt. Missing elements retain the implicit wait (30 seconds unless configured) without another retry. `waitFor` retains its timeout; wait until clickable waits for coverage to clear until timeout and passes as before if only coverage remains. Compile waits at least 10 seconds or the test timeout. If only readiness remains false after 10 seconds and the browser reports no error, the action proceeds as before; covered clicks still fail natively in load runs and cloud compile. Old images retain their behavior and hand-written Taurus YAML is unaffected.
+Hidden, disabled, covered or stale elements retry for 10 seconds from first attempt. Missing elements retain the implicit wait (30 seconds unless configured) without another retry. `waitFor` retains its timeout; wait until clickable waits for coverage to clear until timeout and passes as before if only coverage remains. Compile waits at least 10 seconds or the test timeout. If only readiness remains false after 10 seconds and the browser reports no error, the action proceeds as before; covered clicks still fail natively in load runs and cloud compile. Old images retain their behavior and hand-written MiniPerf YAML is unaffected.
 
 ## Reuse steps: flows and the page map
 

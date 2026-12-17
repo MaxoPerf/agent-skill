@@ -58,6 +58,28 @@ and don't try to test `localhost` directly (the runner is remote and can't reach
 store it; it is not retrievable again (only rotatable, via `call_platform_api` — not a curated
 tool).
 
+## MiniPerf connect sessions
+
+**What it is.** A registry of `miniperf connect --register` sessions, which share selected resources
+from a developer's machine for a limited time (8 hours at most, optionally ending with a run).
+
+**When to reach for it.** When asked who is sharing something local, or to cut off access:
+`list_connect_sessions`, then `revoke_connect_session`. Revoking is final, so confirm which session
+first. To start one, the developer runs `miniperf connect` on their machine; there is no tool for it.
+A session registered without `--run` can be tied to a run later with `bind_connect_session` (once, to an
+unfinished run of the same workspace); it then ends when that run finishes.
+
+## Code libraries
+
+**What it is.** Named, immutable versions of your own code (page objects, modules, packages) stored in
+a workspace: 1 to 256 files, 8 MiB per version. Hidden, secret and key files are refused.
+
+**When to reach for it.** To share reviewed code between projects: `publish_library` adds a version,
+`list_libraries` and `get_library_files` read it, `delete_library` removes all versions (confirm
+first). From a folder: `maxoperf library upload <folder> --name NAME`. MiniPerf copies one into a
+project with `miniperf project add-library NAME --library NAME[@VERSION]`. MaxoPerf does not install
+packages, sync from Git or mount libraries into test runs.
+
 ## Proxy recorder & traffic recordings
 
 **What it is.** A proxy recorder is a MaxoPerf-hosted HTTP(S) proxy that records the traffic of a
@@ -539,7 +561,7 @@ metrics needs the second `query_secret_id`, and New Relic needs `account_id` for
 Whether a run was delivered is only what `get_run_apm` says. Tagging state `partial` or `not_confirmed`
 means the headers were not proven to be sent by every runner: report it as such.
 
-**Tagging covers** HTTP(S) requests of JMeter, Gatling (`.scala` and Taurus YAML), k6 (`k6/http`, `k6/ws`),
+**Tagging covers** HTTP(S) requests of JMeter, Gatling (`.scala` and MiniPerf YAML), k6 (`k6/http`, `k6/ws`),
 Locust, Selenium and Playwright, without editing the script. **Not tagged:** gRPC, JDBC, raw TCP and other
 non-HTTP protocols; `k6/browser`, `k6/websockets` and `k6/experimental/websockets`; WebSocket upgrades
 except Gatling and `k6/ws`; every other executor (vegeta, ab, siege, grinder, molotov, robot, junit,
@@ -787,9 +809,9 @@ or `data/<slug>.csv` (a binding with no matching `CSVDataSet`, or two, keeps the
 `variableNames` are the column names). A `.jmx` with any `CSVDataSet` is always patched, so an
 env-var filename is not supported there.
 
-**Taurus YAML + apiritif** get `data-sources` added automatically; other Taurus-wrapped engines
+**MiniPerf YAML + apiritif** get `data-sources` added automatically; other MiniPerf-wrapped engines
 follow their own engine's route above (`eofCapability.resolvedExecutor` in the response reflects the
-underlying engine, not `taurus`, so a Taurus-wrapped k6/Locust script still counts for
+underlying engine, not `miniperf-yaml`, so a MiniPerf-wrapped k6/Locust script still counts for
 `scriptVariable`). Engines not listed here (Playwright, uploaded Selenium scripts, …) always self-read via the env
 var.
 
@@ -877,7 +899,7 @@ Also when they ask "what did I change?" — that is `get_live_control_history`. 
 NEXT run does, edit the test instead; to end a run, use `cancel_run`.
 
 **Always read first.** Call `get_live_controls { run_id }` before any write. For each `kind` it
-reports `support` (`null` = this executor cannot do it), `requires` + `requirementMet` (`false` =
+reports `nativeSupport` or `support` (unavailable when both are absent or null), `requires` + `requirementMet` (`false` =
 the script lacks a precondition; tell the user exactly what `requires` names instead of calling
 the write, which would return `422 CONTROL_PRECONDITION_UNMET`), and `writable` (false once the
 run is not running).
@@ -886,10 +908,64 @@ run is not running).
 
 | Control | Where it works |
 | --- | --- |
-| Virtual users | k6 (the `externally-controlled` executor), JMeter (Concurrency Thread Group), Locust, Gatling (with the MaxoPerf helper) |
+| Virtual users | Certified timed MiniPerf journeys, k6 (the `externally-controlled` executor), JMeter (Concurrency Thread Group), Locust, Gatling (with the MaxoPerf helper) |
 | Throughput | JMeter (Constant Throughput Timer), Gatling (with the helper), k6 (`externally-controlled` executor) — **approximate** (MaxoPerf moves VUs to approach the rate) |
-| Pause / resume | k6 (the `externally-controlled` executor), Locust, JMeter (Concurrency Thread Group), Gatling (with the helper) |
-| Properties, config files | Every executor (delivered as files a cooperating script reads; JMeter and Locust apply properties live) |
+| Pause / resume | Certified synchronized MiniPerf journeys, k6 (the `externally-controlled` executor), Locust, JMeter (Concurrency Thread Group), Gatling (with the helper) |
+| Properties, config files | Executors other than MiniPerf (delivered as files a cooperating script reads; JMeter and Locust apply properties live) |
+
+**Review a JMeter terminal session before registration.** Use the [MiniPerf terminal guide](https://github.com/MaxoPerf/miniperf/blob/e3dbc923d9f963b1cad559cb6abdcf00658847b8/docs/journeys.md#package-a-jmeter-terminal-session) to pack a generated VT420, TN3270 or TN5250 session. Verify the destination, transport, model and screen waits. Check that the inspected plan carries `jmeterRte: true`. Turn off failed-exchange capture before launch. The managed worker supplies its own verified plugins. Keep local plugin settings and secrets out of the archive.
+
+**Check CSV inputs for generated k6, Gatling or Locust requests.** Put one public CSV beside the YAML and set `dataSources: [books.csv]` in the generated scenario. Use a whole query value such as `?q=${csv.title}`. Set `loadSource: yaml` on k6 or Gatling execution to reuse a row across all requests in an iteration. For Gatling, use a flat request list and unique labels. Locust advances on every request. Omit local `dataOffset`. Workers derive offsets for fixed iterations. Timed workers each cycle from the first row. Pack with MiniPerf, review both files and check for `plan.k6Csv`, `plan.gatlingCsv` or `plan.locustCsv` on frozen inspection. Mixed plans can have multiple flags. New MaxoPerf registrations turn off error-body capture for these projects. If someone enables it later, launch returns HTTP 409. Disable capture before retrying. Keep credentials and personal information out of the entire CSV, including unused columns.
+
+**Check timed MiniPerf HTTP requests.** For JMeter, Locust or Gatling, set an explicit executor, `concurrency` and `holdFor`. Omit `iterations` and use whole seconds. Of these three engines only Gatling requires `loadSource: yaml`. Check that every worker retains the full sum of `rampUp` and `holdFor` in `durationMs`. Native k6 counts its ramp within the hold. Keep RTE and portable steps iteration-based.
+
+**Schedule a registered MiniPerf test.** Creating a schedule enables it immediately. Obtain explicit approval of the account, project, test, revision, placement, users, estimated usage per run, timing and time zone. A run approval does not authorize a schedule. Never infer approval from a summary, copy it from a schedule or reuse an export as consent. The hosted `get_miniperf_review` summary omits the proof. If the private review or consent is missing, stop before writing.
+
+Use `call_platform_api` with `POST /v1/tests/{testId}/schedules` and a JSON body containing `name`, `timezone`, either `cronExpr` or a future `runAt`, and `miniPerfApproval: {projectId, proof, users, authorized: true}`. Use the current registration proof and exact reviewed user count. Omit `engineKind`. The CLI equivalent is `maxoperf api POST "/v1/tests/$TEST_ID/schedules" --data @schedule.json` with a private file. Verify `engineKind: "miniperf"` and the `miniPerfApproval` receipt. Match `projectId` and `users` to the approved values. Check that `proofDigest` equals the lowercase SHA-256 hex digest of the original UTF-8 proof text, without hex decoding or a newline. A receipt omits `proof` and `authorized` and cannot authorize a new schedule. Keep the proof out of transcripts and version control. If uncertain, GET the schedule list before retrying. Pause with `PATCH /v1/tests/{testId}/schedules/{scheduleId}` and `{"enabled":false}`. To resume or change timing, engine or approval, get explicit consent to delete and recreate after a fresh review.
+
+**Export saved browser flows.** Resolve every direct and nested pin with `GET /v1/workspaces/{workspaceId}/flows/{flowId}/versions/{version}?pinnedVersionId={flowVersionId}`. Verify the returned flow ID, version number and immutable version ID before writing files. A deleted flow is readable this way only while a saved non-draft test version in the workspace retains it. Stop on a 404 or mismatch. Never substitute the latest version. Allow at most five nested calls below the root. When a nested login forwards a secret, preserve the generated parameter alias and both secret types. Use one `--secret NAME` per required binding for local replay. Never copy credential values into project files or report output.
+
+**Inventory before migration.** For a project editor, call `list_miniperf_migration_inventory` with `project_id`. Pass each non-null `nextAfter` back as `after`. The hosted tool and CLI request `GET /v1/projects/{projectId}/miniperf/migration/inventory?schedulePins=1&dependencyPins=1` and append `&after={testId}` on later pages. Only editable tests appear. Stop if either digest is missing or invalid. The legacy `schedulePins=1` query alone keeps its original response. Check API compatibility and restart from page one with both flags.
+
+Compare each test’s two digests with the reviewed inventory. Both require 64 lowercase hexadecimal characters. Timing and approval edits change `scheduleDigest`. Ordinary recurring runs leave it unchanged. The `dependencyDigest` covers binding rows, file metadata, Vario relationships and EUX identities. Replacing a binding can change the digest without changing counts. Check referenced resource contents separately because the digest does not hash them.
+
+Preview export or staging again before resuming. A change to either digest invalidates both batch revisions. Preserve partial work, inspect source history and obtain fresh approval for changed batches. Inventory reads start no traffic. Neither a route nor a digest grants approval to switch runners.
+
+**HTTP migration.** In exported MiniPerf YAML, preserve `request.params` as a map when names are unique and the map keeps their order. Repeated names and numeric keys that would change order use a list such as `params: [[tag, forest], ["2", atlas], [tag, travel]]`. Preserve the full sequence, including both `tag` entries. Quote numeric strings. Keep secret and configuration references on their original request, exact case-sensitive name and occurrence. Never resolve a binding to a literal for migration. Preview edits with `maxoperf import-miniperf "$TEST_ID" --http --directory catalog --name "Catalog copy" --json` using the local export directory and its unchanged private `authoring.json`.
+
+**JMeter uploads.** Both MiniPerf batch commands can convert a validated single JMX up to 1 MiB with one classic thread group and 1–1,000 HTTP(S) samplers. Use bodyless GET, HEAD, DELETE or OPTIONS, or POST, PUT or PATCH with one raw, single-line ASCII JSON object or array. Compare query order, exact body bytes and sampler-scoped public headers. Check write destinations before running. Match every thread-group CSV Data Set Config to an adjacent CSV asset. Keep column references in paths, query values and JSON strings. Verify row order and recycling. Staging shares the CSV contents and each worker reads an independent copy. Require follow redirects and keepalive. Fixed iterations need zero saved ramp. For timed JMeter requests, add the ramp to the hold when checking the worker duration and cloud deadline. Native k6 includes the ramp in the hold. Compare the generated YAML with the original JMX in private `authoring.json`. Saved concurrency and iterations take precedence. Check sampler labels, order, destinations and `workerUsers` before staging. Keep the XML private. Never remove unsupported behavior such as timers, non-CSV variables, assertions or plugins to force conversion. Report the quarantine reason instead.
+
+**Direct k6 uploads.** Both `maxoperf miniperf export-batch` and `maxoperf miniperf stage-batch` verify uploaded files without running the script. Check for a single performance test with one validated `.js` entry point and optional adjacent CSV files. Allow only a default function export and supported static k6 imports. Require `agentCount` equal to the sum of all `runnerCount` values, at least one user per worker and either iterations or duration. Check that the largest share fits any `maxVirtualUsersPerRunner` limit. Custom settings, bindings, EUX probes and failure criteria prevent conversion. Other uploads stay quarantined. Report the reason and keep the original intact. A test whose script owns its load, including `k6/browser`, is copied with `loadSource: script`: the saved virtual users become the declared peak `concurrency` and the duration becomes `holdFor`. It keeps its options and imports, may carry adjacent `.js`, `.ts`, `.json`, `.proto`, `.xml` or `.graphql` files and needs a duration stop. Each worker runs one equal segment, so refuse to work around unequal per-worker location shares: change the weights or keep the test. Browser scripts need the Browser testing entitlement. A mixed script declares its browser users as `env.TEST_MAXOPERF_BROWSER_VUS`; raise it only if `k6 inspect` shows more. Browser video, HAR, console and step capture are not recorded for MiniPerf k6 runs, so tell the user before they move a browser test. Native k6 scripts need a MiniPerf release with `miniperf-k6-script-v1`. k6 v2 tests are quarantined. `k6:` criteria need every k6 load to run your own script.
+
+Check the execution `files` list against the script’s literal `open()` paths. Treat the script and CSV files as private. Staging lists filenames and hashes in `assets` and uploads the file contents on apply. Keep contents out of chat and logs. Review the files, target and load with the user before `miniperf -n miniperf.yaml` in the exported project. Run only with execution approval. For iteration mode, expect a shared total of concurrency × iterations. For duration mode, expect `holdFor` and no fixed iteration count. Request counts depend on the script.
+
+Review any `externally-controlled` marker in the entry filename or script, including comments. The previous runner could treat even a comment or a filename in its generated wrapper as a signal to skip scheduling. Both commands quarantine these uploads. They also quarantine unresolved `${env.…}` and `${secret.…}` bindings in scripts and CSV files.
+
+For multiple locations, use `export-batch --json` and keep the order of the record’s `workerGroups`. Pass that array as `workerGroups` to MiniPerf MCP `project_inspect` or as one JSON argument to `miniperf project inspect BUNDLE --revision REVISION --frozen --worker-groups "$GROUPS_JSON" --json`. A flat worker count can change the split. Report per-worker totals.
+
+For eligible multi-region AWS k6 and JMeter uploads, compare every `workerUsers` entry with the ordered inspection result. `stage-batch` verifies the frozen split before storing sources. Private or mixed multi-location plans stay quarantined. The private `regions.json` from `export-batch` lives beside `authoring.json`. Do not upload either file as a test asset. Use `--regions @regions.json` for both `miniperf project inspect BUNDLE --revision REVISION --frozen` and the separately approved `miniperf cloud register`. Omit `--region` and `--workers`. Confirm that the deployment supports every region. Read `placement.regions` with `get_miniperf_review` or local `cloud_review` version 1.3.0. Compare each row with the approved plan in order. Never approve a launch from the first region or the total worker count alone.
+
+For multiple workers, reconcile the batch `workerCount` and `warning` with the count in private `authoring.json`. Preserve the total user count in YAML. Inspect a reviewed archive with `miniperf project inspect k6-review.json --revision "$PACK_REV" --frozen --workers 2 --json`. Five users × three iterations split into three and two users with nine and six shared iterations. The old MiniPerf fallback could round both workers up to three users. Check actual historical load.
+
+Local replay uses one k6 process. Neither export nor staging transfers placement. For a managed location, reselect the region and worker count at registration and verify synchronized start. For private locations (BYOC), the copy preserves source and load only. Managed registration cannot reproduce private placement. Review network access before changing locations. Each worker has its own CSV copies and local user and iteration IDs. Flag duplicate data risks before execution.
+
+Check each batch record’s `warning`. The previous MiniPerf renderer ignored a saved ramp on the primary k6 script. Both batch commands preserve full concurrency from the start, omit `rampUp` and warn when the saved ramp was nonzero. The original `loadProfile` stays in the private local `authoring.json`. Adding a ramp changes the load and needs separate review.
+
+For a newly authored timed native k6 script, use `loadSource: yaml`, positive `concurrency` and whole seconds such as `holdFor: 4s` with optional `rampUp: 1s`. Omit `iterations`. The four seconds include the first second of ramp. Allow for launch and shutdown overhead within MaxoPerf’s 24-hour placement limit.
+
+**VarioTest batch migration.** Preview `maxoperf miniperf export-batch --project "$PROJECT_ID" --json` for local copies and `maxoperf miniperf stage-batch --project "$PROJECT_ID" --json` for separate sources in MaxoPerf. Use each preview’s own top-level revision. Require saved interactive HTTP members in the same project, one shared destination, matching runner size and capture settings, all members marked must-pass, no master-level bindings, no failure criteria and no EUX probes. Functional API members require one iteration per user. Preserve every inclusion. A source included twice at two users × three iterations and one user × two iterations produces two scenarios and eight planned visits. Verify each effective load after overrides. Check that binding names map one-to-one to resources across the group. Never resolve secrets to bypass a name conflict.
+
+A single unsupported member quarantines the group. Report the quarantine reason from the batch record and investigate without dropping the member. Review the entire batch before applying because independent records can still be eligible. Staging uploads all pending records. Neither command deploys placement or starts a run. Recheck capacity and placement separately. VarioTest import of the generated YAML is unsupported.
+
+**Console comparison.** Project editors can expand **MiniPerf migration** on the project details page. The panel automatically reads all pages and shows only tests the editor can edit. **Recheck** compares against the first complete inventory while the panel stays open. Report newly visible IDs, changes to versions, schedules or dependencies, and IDs no longer visible. A visibility change alone cannot establish deletion. Check access before drawing conclusions.
+
+Returning to this tab refreshes the comparison. Closing the panel clears the baseline. After a failed read, treat the view as invalid until a refresh succeeds. This panel is read-only. For local copies, use the reviewed `maxoperf miniperf export-batch` preview and its top-level revision.
+
+**MiniPerf journeys.** Check `writable`, `requirementMet` and `nativeSupport.mechanism: miniperf-journey` separately for `pause` and `virtual-users`. For one scenario, require an exact, unique name match in the `scenarios` list returned by `get_live_controls`. If the list is absent or the match is ambiguous, stop. Use the returned `scenarioId` in `scope`, for example `{"type":"scenario","scenarioId":"scn-e84903e40b"}`. Keep that scope throughout. Omitting it on a new change can affect the whole run. Throughput, properties and files do not accept scenario scope.
+
+- To pause `cart`, call `pause_run` with `run_id` and `scope`. Active iterations finish and new iterations wait. The clock keeps advancing. `scenarios[].paused` shows the requested state when known and uniform. Resume with `resume_run` and the same arguments.
+- To set `cart` to five users across all workers, call `preview_live_virtual_users` with `run_id`, `scope` and `total: 5`. Require `feasible: true` and check `allocation.total` and `allocation.shares`. Two users on `shop` would bring plan usage to seven. Apply the same arguments with `set_live_virtual_users`. A feasible zero drains users. Restart with a positive target before the original deadline for fresh sessions.
+- Verify every change with `get_live_control_history` using its `run_id` and returned `revision`. Require `tally.applied` equal to `tally.target` and zero failures. Inspect `acks` before retrying. For incomplete delivery of a current revision, use `redrive_live_control` with the original `run_id`, `revision` and `scope`. Recheck that revision. If the selector mismatches or the revision was superseded, refresh controls and history. Never retry with a wider scope.
 
 **The split.** MaxoPerf allocates the requested VU total across live runners in `scope`, which
 defaults to the entire run. Report `allocation.shares` as runner counts grouped by assigned VUs.
@@ -905,8 +981,9 @@ reports `effectiveTotal` when it rounds. Every selected runner receives the same
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `get_live_controls` | `{ run_id }` | What a RUNNING run lets you change right now: `{ writable, liveRunnerCount, controls: [{ kind, support, requires, requirementMet, payload }] }`. `support: null` = not available for this executor; `requirementMet: false` = the script lacks what `requires` names; `support.approximate: true` = MaxoPerf projects the number onto another lever (k6 throughput). **Call it before any live change.** |
+| `get_live_controls` | `{ run_id }` | What a RUNNING run lets you change right now: `{ writable, liveRunnerCount, controls: [{ kind, nativeSupport, support, requires, requirementMet, payload }] }`. Use `nativeSupport` first, then `support`; `requirementMet: false` = the script lacks what `requires` names; `support.approximate: true` = MaxoPerf projects the number onto another lever (k6 throughput). **Call it before any live change.** |
 | `get_live_control_history` | `{ run_id, revision?, limit?, cursor? }` | The live-change audit trail, newest first (`revisions[]`, `nextCursor`). With `revision`: that change's per-runner acks (`acks[]`, `tally{ applied, failed, target }`) — how you confirm a change reached every runner. |
+| `redrive_live_control` (write) | `{ run_id, revision, scope? }` | Retries outstanding delivery without creating a revision. The selector must match the original if supplied. CLI equivalent is `maxoperf redrive-control run <id> --revision N [--scope JSON]`. |
 | `preview_live_virtual_users` | `{ run_id, total, scope? }` | Requires run controller permission. Returns `{ runnerCount, minimum, maximum, feasible, allocation }`; `allocation.shares` groups runners by their assigned VUs when feasible. The preview creates no revision. The MaxoPerf CLI subcommand is `preview-vus run <id> --total N [--scope JSON]`. |
 | `set_live_virtual_users` (write) | `{ run_id, total, scope? }` | Changes the VU total for the selected runners mid-run. A 202 includes the revision, delivery state and `allocation` with the exact total and groups `{ virtualUsers, runnerCount }`. Confirm application through the revision’s acknowledgements. `422 VU_TARGET_INFEASIBLE` reports the achievable minimum and maximum. JMeter requires a Concurrency Thread Group, Gatling the MaxoPerf helper, and k6 the `externally-controlled` executor. Locust needs no script precondition. |
 | `set_live_throughput` (write) | `{ run_id, requests_per_second, scope? }` | Fleet-wide RPS cap, divided across runners. **`0` = unlimited** (removes the cap; it never stops load — use `pause_run`). On k6 it is **approximate** (MaxoPerf moves VUs); say "≈" when you report it. Needs a rate lever in the plan: JMeter a Constant Throughput Timer (`requires: jmeter.throughput-timer`), Gatling the helper (`requires: gatling.maxoperf-helper`), k6 the `externally-controlled` executor (`requires: k6.externally-controlled`). **Locust has no throughput control at all** — the tool answers `422 CONTROL_UNSUPPORTED_FOR_EXECUTOR`. |
@@ -978,6 +1055,10 @@ and category — `http_5xx` | `http_4xx` | `network` | `assertion` | `other`. A 
 the error-grouping update has `signature: null` and `category: null`; fall back to `response_code`
 to identify it instead.
 
+Use `sample_kind` on `get_run_errors` to select `transaction` (default), `step` or `request`.
+For a scoped group, include its `sampleKind` as `sample_kind` and its exact `stepLabel` as
+`step_label` on every body list call. See [diagnostics](diagnostics.md) for a worked example.
+
 Drill into a group with `get_run_error_bodies { run_id, signature }` — a sample's `errorKey` IS its
 signature (samples carry no separate `category`; category comes from the `get_run_errors` group).
 If a signature returns no rows (a browser/Locust error message differs from the sample's status
@@ -996,7 +1077,7 @@ never `label` alone (other errors' bodies). Legacy row (`signature: null`): pass
 first execution and VUs 1–2; Selenium needs the first execution to be Selenium, then covers every
 Selenium execution; Locust FastHttpUser not captured; k6 http.batch/asyncRequest not wrapped.
 
-Locust custom failures (`response.failure(...)`, `CatchResponseError`) are recorded by Taurus with
+Locust custom failures (`response.failure(...)`, `CatchResponseError`) are recorded by MiniPerf with
 code 500 and appear under Server errors (5xx).
 
 Playwright test failures (`Test failed: …`, code 500 or the last navigation status) are categorized
@@ -1054,6 +1135,65 @@ saved by convert. On an existing virtual service pass `virtual_service_id`: `vs-
 `source_text: {text, edited: false}` on `create_vs_transaction` / `update_vs_transaction` so the console
 shows the AI origin; a later manual edit flips `edited` server-side. These calls can take up to ~80 s.
 
+## Check queue lag after a managed MiniPerf run
+
+A managed test can check up to eight enabled workspace APM signals after all workers stop. The
+backend uses the saved Datadog, New Relic or Dynatrace connection. Keep credentials out of tool
+arguments and project files.
+
+Use a disposable test with no attachments or rules for this example. Replace the test and workspace
+integration IDs and choose a metric measured in milliseconds. Both writes replace lists. On an existing
+test, read `get_test_apm` and `get_test` with `response_format: "detailed"` first. Preserve every
+other attachment, query and failure criterion, including criterion IDs. Convert attachment fields
+from camelCase to snake_case for `set_test_apm`. The concise `apmCriteria` summary omits fields
+needed for a write.
+
+A test editor with workspace admin access can add or change a raw Datadog query with `set_test_apm`.
+
+```json
+{
+  "test_id": "tst-012345abcd",
+  "attachments": [{
+    "integration_id": "wapm-012345abcd",
+    "send_metrics": false, "send_markers": false, "tag_requests": false, "trace_sample_percent": 0,
+    "queries": [{
+      "key": "queue_lag", "label": "Queue lag", "unit": "ms", "query": "max:queue.lag{queue:orders}"
+    }]
+  }]
+}
+```
+
+Use `call_platform_api` to save a global end-only rule on that test. Match the integration ID and the
+query key exactly. Keys accept 1–40 lowercase letters, digits or underscores.
+This example assumes an empty list. For an existing list, copy the complete array from the detailed
+test response into `expectedFailureCriteria` and include the existing rules in `failureCriteria`.
+Send these two fields alone. On HTTP 409, read the latest list and reconcile the edits before retrying.
+
+```json
+{
+  "method": "PATCH",
+  "path": "/v1/tests/tst-012345abcd",
+  "body": {
+    "expectedFailureCriteria": [],
+    "failureCriteria": [{
+      "enabled": true, "signalKind": "apm", "subject": "apm-metric",
+      "apmIntegrationId": "wapm-012345abcd", "apmSignalId": "queue_lag",
+      "label": "ANY", "scope": {"kind": "global"}, "evaluator": "global-backend",
+      "endOnly": true, "logic": null, "windowSeconds": null,
+      "condition": ">", "threshold": 1000, "unit": "ms",
+      "action": "continue", "cooldownSeconds": 0, "severity": "error", "status": "failed"
+    }]
+  }
+}
+```
+
+Read `get_test` again and record the assigned rule ID. Launch separately after review. Admission
+freezes the query and rejects missing bindings or incompatible units. After settlement, match the ID
+to `criterionId` in `get_run_status` → `criteria`. A maximum of 1,000 ms passes (`ok`). A point of
+1,001 ms breaches the rule (`breached`). Missing evidence (`no-data`) fails the required check
+without a measured breach. Keep a null `observedValue` distinct from zero. Use `get_run_summary`
+for the verdict and `get_run_apm` for delivery diagnostics.
+
 ## Failure criteria: evaluate at end only
 
 Each failure criterion takes `endOnly` (boolean). `true` judges it once, over the whole run, when the run
@@ -1066,16 +1206,16 @@ a stored criterion (same id, subject, condition), the stored value is kept. A ch
 subject or condition takes the default again. Criteria saved earlier are not
 changed: they breach continuously until `endOnly: true` is sent for them. Use it for "at least N requests".
 
-## Script thresholds (k6 and Taurus YAML tests)
+## Script thresholds (k6 and MiniPerf YAML tests)
 
-A k6 script's own `options.thresholds` and a Taurus YAML's `passfail` rows are either copied into the test's
+A k6 script's own `options.thresholds` and a MiniPerf YAML's `passfail` rows are either copied into the test's
 failure criteria (shown with a "From script" tag) or ignored. The setting is
 `failureCriteriaSettings.scriptThresholds`: `copy` (the default when absent) or `ignore` (nothing is copied;
 earlier copies are removed). Once the test is synced (`scriptThresholds` is not null) k6 runs with `--no-thresholds`, so MaxoPerf
 failure criteria are the only judge: a threshold in the script, `abortOnFail` included, never stops a run on
-its own, and the run's system log shows `K6_ENGINE_THRESHOLDS_OFF`. If the Taurus YAML keeps
+its own, and the run's system log shows `K6_ENGINE_THRESHOLDS_OFF`. If the MiniPerf YAML keeps
 `--no-thresholds` from being set — a `~modules` / `^modules` / `$modules` override, `included-configs`, or a
-trailing `^k6` in the Taurus YAML — the log warns
+trailing `^k6` in the MiniPerf YAML — the log warns
 `K6_ENGINE_THRESHOLDS_NOT_OFF` instead: k6 may still fail or abort the run on a script threshold, so remove
 that cause. A never-synced test reports
 `scriptThresholds: null` and k6 still evaluates the script's thresholds; picking `copy` or `ignore` syncs
@@ -1103,7 +1243,7 @@ Set the mode at create time with `create_test` `script_thresholds`, or switch it
 re-reads it, so the returned `failureCriteriaSettings` and `failureCriteria: { copied, user }` counts are what
 is stored. Errors:
 
-- `NOT_APPLICABLE` — not a k6 / Taurus YAML test (a VarioTest master is refused before any write). A test
+- `NOT_APPLICABLE` — not a k6 / MiniPerf YAML test (a VarioTest master is refused before any write). A test
   with no validated script yet is accepted; the first sync that reads its validated script (upload, edit or
   revalidate) applies it.
 - `NOT_APPLIED` — the re-read mode is not the one requested.
@@ -1143,7 +1283,7 @@ test file; `maxoperf push` sends it.
 
 `get_test` `validation.warnings` also reports where the script and the saved test differ. They never fail
 validation or block a run; tell the user about them before `start_run`. They cover a k6 entry script and the
-k6 scripts a Taurus YAML runs.
+k6 scripts a MiniPerf YAML runs.
 
 - `K6_SCENARIOS_REPLACED` — the script declares a non-empty `options.scenarios`. k6 discards it when the
   test's load profile is passed as `--vus` / `--duration` / `--stage`, so the configured load profile runs
@@ -1205,7 +1345,7 @@ switching fail by name with `not supported in Your Chrome: <action>`; hover, rig
 | `compile_browser_steps` (blocking) | `test_id`, `lines` (`N: text`, `# Heading` = transaction, ≤100), `recompile_line_id?` (e.g. `L2`), `guidance?` (≤10 × ≤500, only with `recompile_line_id`), `activate?` | `{versionId, version, active, lineResults:[{lineId, text, status, stepIds, executionMode?, runtimeReason?, error?, candidates?}]}` |
 | `list_browser_step_versions` | `test_id` | `{items:[{id, version, active, counts, …}]}` newest first |
 | `get_browser_step_version` | `test_id`, `version_id` | version with source lines, line results, `compiledModel` |
-| `import_browser_step_version` | `test_id`, `snapshot` (the `aiStepVersion` mapping from a test resource) | inactive immutable version |
+| `import_browser_step_version` | `test_id`, `snapshot` (the `aiStepVersion` mapping from a test resource), `expected_active_version_id?`, `expected_latest_version_id?` | inactive immutable version |
 | `activate_browser_step_version` | `test_id`, `version_id` | the activated version (also rollback); write |
 
 Cloud compile accepts per-line overrides such as `1: @compiled Open the home page` and
@@ -1227,6 +1367,14 @@ requires an existing interactive browser test.
 Apply saves the imported version as inactive and preserves the active model. To import a snapshot
 into an existing test, use `import_browser_step_version` or
 `maxoperf import-step-version test <test-id> --file <exported-test.yml>`.
+
+Before importing, call `list_browser_step_versions` on the destination. Pass the reviewed active
+ID as `expected_active_version_id` and the ID with the highest live version number (including
+drafts) as `expected_latest_version_id`. These are top-level arguments alongside `snapshot`.
+Use a version ID such as `asv-0123456789` or JSON `null` to require absence. Omitting either
+argument skips that check. The CLI accepts `--expected-active-version-id` and
+`--expected-latest-version-id` with an ID or the literal `null`. On HTTP 409, reload and review
+the destination changes before retrying. Keep the checks in place.
 
 ### Per-step modes, questions, scenarios and compile on run
 
@@ -1258,14 +1406,27 @@ into an existing test, use `import_browser_step_version` or
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `get_runtime_ai_authorization` | `{test_id}` | Whether Runtime AI can run for the test and why not (`availability`), evidence and decision policy; always authorized |
+| `get_runtime_ai_authorization` | `{ test_id }` | Test viewers can read the policy and current authorization. Browser tests use platform authorization. MiniPerf tests return the explicit grant approved at registration or `null`. |
+| `revoke_miniperf_runtime` (write, **destructive**) | `{ test_id }` | A test editor can revoke a MiniPerf grant. Returns the updated state with `authorization: null` and `available: false`. Browser tests return HTTP 400. |
 | `quote_runtime_ai` | `{test_id}` | Decision and token bounds for the active version, or `null` |
 | `list_runtime_ai_results` | `{run_id, limit?, cursor?}` | Redacted outcomes, reasons, and timings with `nextCursor` |
 
-1. Every test is authorized for Runtime AI; there is nothing to approve and no consent to ask for. Read
-   `get_runtime_ai_authorization` to see whether Runtime AI can run for the test and why not
-   (`availability`), plus the evidence and decision policy (30 decisions per run). Runtime AI evidence has
-   no raw retention. Runtime AI sends a redacted viewport image and limited page structure of the pages a run visits to the AI provider. MaxoPerf retains the run outcome, timing, and usage metadata. This includes every site the run visits, including pages behind a login.
+Read `get_runtime_ai_authorization { test_id }` with test viewer access before diagnosing
+a Runtime AI issue. The `available` flag alone cannot tell you what was approved.
+
+**MiniPerf tests** use the explicit grant approved at registration. Check `authorization`
+for the allowed origins, modes and decision budget. A null value means no active grant.
+Only when the user requests revocation for this test, use `revoke_miniperf_runtime { test_id }`
+with test editor access in a writable session. The CLI equivalent is
+`maxoperf revoke-miniperf-runtime test TEST_ID --yes`. Verify that the response has
+`authorization: null`. Revocation prevents future use of that grant. It leaves existing
+runs and past results in place. A new approval requires registering a new test.
+The deprecated authorization PUT changes nothing.
+
+**Browser tests** use platform authorization. Check `availability` for reasons that
+execution may be blocked. The MiniPerf revoke tool returns HTTP 400 for these tests.
+
+1. Review the evidence policy and decision limit. Runtime AI sends a redacted viewport image and limited page structure of the pages a run visits to the AI provider. MaxoPerf retains the run outcome, timing, and usage metadata. This includes every site the run visits, including pages behind a login.
 2. Activate the reviewed version with `activate_browser_step_version`. Before starting the run,
    call `quote_runtime_ai` to check admission and show the upper bounds for decisions and tokens.
    A `null` response means the active test has no Runtime AI steps. For Runtime AI results, call
@@ -1407,7 +1568,7 @@ validation message — read it and fix the layout rather than guessing again fro
 **Load owner** (`loadProfile.loadOwner`; MCP `load_owner`): `platform` (MaxoPerf's virtual users,
 ramp-up and duration drive the script), `script` (the script's own `options` run) or `auto` (resolved once
 at the first validation: `script` when the options declare `vus`, `duration`, `stages` or `scenarios`).
-MCP `create_test` sends `auto` for a single k6 or taurus test with no owner. CLI, GitOps and plain API
+MCP `create_test` sends `auto` for a single k6 or miniperf test with no owner. CLI, GitOps and plain API
 writes never add it, so those tests behave as `platform`.
 
 With `script`, `virtualUsers` is the **declared peak** and `durationSeconds` the **declared maximum
@@ -1471,7 +1632,7 @@ All are inert unless the test uses them. Upload the script as usual; docs are un
 | LLM streaming in Gatling | `com.maxoperf.gatling.llm.javaapi.LlmDsl` or `com.maxoperf.gatling.llm.Predef._` | `/docs/plugins/gatling-llm/` |
 | OAuth2 tokens in JMeter | element "OAuth2 Token (MaxoPerf)" + `${__maxoperfOAuth2Token(refName)}` | `/docs/plugins/jmeter-oauth2/` |
 | OAuth2 tokens in k6 | `import { OAuth2Client } from '/opt/maxoperf/k6/maxoperf-k6-oauth2.js';` | `/docs/plugins/k6-oauth2/` |
-| gRPC from Locust | `from maxoperf_locust_grpc import GrpcUser`; add a Taurus `pip-install` service with `grpcio==1.76.0`, `protobuf==6.33.1` | `/docs/plugins/locust-grpc/` |
+| gRPC from Locust | `from maxoperf_locust_grpc import GrpcUser`; add a MiniPerf `pip-install` service with `grpcio==1.76.0`, `protobuf==6.33.1` | `/docs/plugins/locust-grpc/` |
 | gRPC from Gatling | list `/opt/maxoperf/gatling/maxoperf-gatling-grpc-all.jar` and the stubs jar in `modules.gatling.additional-classpath` | `/docs/plugins/gatling-grpc/` |
 
 ## Finding docs and API endpoints
@@ -1481,3 +1642,19 @@ Three read-only tools answer "how do I" and "which endpoint" questions; prefer t
 - `search_docs {query}` — ranked excerpts from the public docs, each with a citable `https://maxoperf.com/docs/...` URL. Excerpts are short.
 - `read_doc {url}` — the whole docs page, in order, for a URL from `search_docs` (anchor ignored) or a slug like `tunnels/create-a-tunnel`. Call it when an excerpt does not settle the answer, then cite the page URL.
 - `search_endpoints {query?, tag?, limit?}` — ranked, word-based search over the public API. Use plain words ("create a load test", "cancel run"); results are best-first. Then call the endpoint with `call_platform_api`.
+
+## External MiniPerf reports: links and evidence
+
+Reports uploaded to a project can get a public link and a redacted evidence attachment. Use
+`call_platform_api` or `maxoperf api`, with the report `name`, `digest` and `revision` from
+`GET /v1/projects/{projectId}/miniperf`. Ask before creating a public link: anyone who has the URL can open it.
+
+| Task | Request |
+| --- | --- |
+| Open in the console | The upload receipt's `consoleUrl` |
+| Create or replace a public link (project editor) | `POST /v1/projects/{projectId}/miniperf/{name}/reports/{digest}/share?revision=…` with `{"expiry":"1day"\|"2weeks"\|"1month"\|"1year"}`. The URL is returned once. |
+| Check or revoke it | `GET` or `DELETE` on the same path |
+| Attach evidence (project editor) | `PUT …/reports/{digest}/evidence?revision=…` with up to 200 `{step, outcome, responseCode, message, bodySnippet}` entries, 1 MiB in total. The server redacts secrets again. An empty list removes it. |
+| Read evidence (project viewer) | `GET` on the same path. Public links never include it. |
+| Upload without signing in | `POST /v1/public/miniperf/reports` with `{payload}`: 24 hour link, 2 MiB, 10,000 buckets, 5 per hour and 20 per day per IP address. |
+| Claim that upload (project editor) | `POST /v1/projects/{projectId}/miniperf/{name}/claim-report` with `{token}`. The anonymous link stops working. |

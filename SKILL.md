@@ -5,7 +5,7 @@ description: >
   optional hotspot scan, executor choice, build the test artifact, upload and run it via MCP, and
   show results with a console breakout link. Use whenever the user wants to load-test, stress-test,
   performance-test, or browser-test something with MaxoPerf, or asks "help me test my app's
-  performance."
+  performance." Also use for MaxoPerf resources as code, MiniPerf journey YAML and reviewed cloud runs.
 ---
 
 # MaxoPerf agent skill
@@ -18,6 +18,8 @@ guess or recall one from general knowledge.
 
 Tone throughout: **professional and encouraging.** Findings are opportunities ("worth load-testing
 before launch"), never judgments ("your code is bad").
+
+MiniPerf or CLI: get_agent_skill `miniperf`.
 
 ## Before you start: is the MCP connection ready?
 
@@ -60,7 +62,7 @@ already named one.
 
 ### Step 2 — Choose an executor
 
-Consult `reference/engines.md`'s decision table (grounded in `SUPPORTED_TAURUS_EXECUTORS` — the
+Consult `reference/engines.md`'s decision table (grounded in `SUPPORTED_ENGINE_EXECUTORS` — the
 skill's `choose-executor` MCP prompt encodes the same logic for chat-only clients):
 
 - API/protocol target → `k6` (default) or `jmeter` if the user already has a JMX asset.
@@ -248,8 +250,7 @@ tunnel and failure-triage recipes (the same lifecycle the IDE extensions run) ar
 Before launch, preview the startup VU split. To check a proposed VU change while a run is active,
 load `reference/platform-features.md` with `get_agent_skill { section: "platform-features" }`.
 
-Dependencies, EUX probe, workspace notification rules: `reference/platform-features.md`.
-Alerts, Git (config only), APM (Datadog/New Relic/Dynatrace deliver): `reference/platform-features.md`.
+Dependencies, EUX probe, notifications, connect sessions, libraries, alerts, Git (config), APM (Datadog/New Relic/Dynatrace deliver): `reference/platform-features.md`.
 CI/CD: `reference/ci-cd.md`.
 
 ## Non-negotiables (never violate these)
