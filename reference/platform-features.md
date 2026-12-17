@@ -320,6 +320,30 @@ rename `requiredState`→`required_state`, `newState`→`new_state`, `afterLast`
 `bodyTemplate`→`body_template`, `sessionKey`→`session_key` (a camelCase key is rejected as
 unrecognized, never silently dropped).
 
+**Shared transactions vs per-service overrides.** Transactions are shared library rows:
+`update_vs_transaction` and `delete_vs_transaction` are LIBRARY-LEVEL and change or remove the
+transaction for every virtual service that serves it. For a change only one virtual service should
+see, use `set_vs_override { virtual_service_id, transaction_id, sections }` — per-section overrides
+of `match` { request?, conditions?, scenario? }, `responses` { response, cases?, thenOps?,
+captures?, sequence? }, `delay` { latency?, faults? }, `script` { script? } or `settings`
+{ priority, enabled } (camelCase fields, same shape `get_vs_override` returns). An absent section
+follows the shared transaction; a present section replaces all its keys. Omit `sections` or pass
+`{}` to remove the override (a served service follows the shared transaction again; removing a
+dormant override just deletes its stored row). Read `get_vs_override { virtual_service_id, transaction_id }`
+({ shared, effective, overridden, sharedChanged }) or `get_vs_transaction` before writing:
+`list_vs_transactions` returns EFFECTIVE values (this service's overrides applied, plus `overrides`
+and `disabledByOverride`), and copying them into `update_vs_transaction` would write one service's
+override into the shared row. Before a shared `update_vs_transaction` or `delete_vs_transaction`,
+call `list_vs_transaction_usage { transaction_id }` and name the affected services for the user:
+it lists every serving service PLUS any service holding a stored override, including a dormant one
+(`sections` is [] only when a service serves it with no override). A dormant override is affected
+by a shared update only when the transaction is served again (reactivated); deleting the
+transaction removes it and its overrides for every listed service.
+In virtual-service files: `overrides: [{ transaction, match?, responses?, delay?, script?,
+settings? }]` — omit the key to leave server overrides alone, `[]` removes all; apply deletes
+removed overrides and changed overrides on served transactions first, syncs shared transactions
+and composition, then saves overrides (a changed dormant override is updated in place).
+
 **Branches (if / else-if / otherwise).** `cases[]` is evaluated top to bottom; the first match wins
 and the transaction's `response` is Otherwise. `match: "any"` makes one `when` condition enough
 (default `"all"`). A branch may carry its own `captures[]` and `then_ops[]` (API `thenOps`); they run
