@@ -73,6 +73,9 @@ For live changes, call `get_live_controls` first. VU previews and live controls:
 | --- | --- | --- |
 | `get_run_results` | `{ run_id, ...optional time-range/location/label/runner/scenario filters }` | KPI summary cards (throughput, latency, error rate, duration) — the run dashboard Overview tab. `format: 'csv'`: per-label stats. **Always pair this with the console deep link.** |
 | `query_run_metrics` | `{ run_id, from?, to?, locations?, transactions?: 'all'\|'passed'\|'failed_error_code'\|'failed_assertion', queries: [{ query_id, metric_id, display_name?, aggregation, alignment, filters?, group_by?, rollup_scope? }], response_format? }` (≤12 queries, ≤5 filters/query, ≤3 group-bys/query; server caps each series at 300 groups) | Time series for the requested metric descriptors. Use `get_metrics_catalog` (or `get_run_results`) first to discover metric ids. `transactions` scopes every query in the call to that transaction outcome. |
+| `analyze_test_runs` | `{ test_id, window? }` | Compare outcomes across 2–50 recent completed runs. The default window is 20. |
+| `compare_runs` | `{ run_id, baseline_run_id? }` | Compare run evidence with a specific or automatically selected baseline. |
+| `get_run_artifacts` | `{ run_id, runner_id?, browser_id? }` | Retrieve available run artifacts and browser evidence. |
 | `get_run_errors` | `{ run_id, response_format? }` | Error rows grouped by signature + category (`http_5xx\|http_4xx\|network\|assertion\|other`); concise top 25 groups. No rows → adds `failure`. Then `get_run_error_bodies { signature }`. |
 
 Labels: none/COMBINED = all; a list = only those (never COMBINED). VUs: run-wide or per label.
@@ -264,3 +267,15 @@ Common codes: `READ_ONLY_MODE` (write attempted in a read-only session), `FORBID
 traversal), `INVALID_ARGUMENTS`.
 
 **CI/CD** (`reference/ci-cd.md`): `export_test_as_code {test_id}`, `list_deploy_hooks {workspace_id}`, `delete_deploy_hook {workspace_id, hook_id}`; `list_runs` takes `branch`. Hooks are created/rotated in the console only.
+
+### Loadrigo configuration for external MCP clients
+
+Use a signed-in client to manage these settings. The chat assistant cannot administer its own configuration or publish transcripts. Omit `workspace_id` for personal settings. Select `kind: memory` to manage memory with the skill tools. Use references to secrets when connecting servers.
+
+- `list_loadrigo_skill`, `get_loadrigo_skill`, `create_loadrigo_skill`, `update_loadrigo_skill`, `delete_loadrigo_skill`
+- `list_loadrigo_mcp_server`, `get_loadrigo_mcp_server`, `create_loadrigo_mcp_server`, `update_loadrigo_mcp_server`, `delete_loadrigo_mcp_server`
+- `list_loadrigo_automation`, `get_loadrigo_automation`, `create_loadrigo_automation`, `update_loadrigo_automation`, `delete_loadrigo_automation`
+- `run_loadrigo_automation`, `test_loadrigo_mcp_server`
+- `share_loadrigo_session`, `revoke_loadrigo_share`, `export_loadrigo_preset`, `install_loadrigo_preset`
+
+Use `update_test` with `dry_run: true` first. Review the diff, then apply the same changes with `expected_updated_at` set to the returned `testUpdatedAt`. Preview again after a conflict.
