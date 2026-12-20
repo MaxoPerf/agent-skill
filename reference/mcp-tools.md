@@ -39,9 +39,22 @@ All tools are called over `POST /mcp` (Streamable HTTP), authenticated with
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `upload_test_file` (write) | `{ test_id, filename, content? \| local_path?, role: 'entrypoint'\|'test_asset', content_type? }` — exactly one of `content` (inline text) or `local_path` (repo-relative, must resolve inside cwd) | `{ fileId, uploadState, sizeBytes }`. Wraps the real 3-step presigned flow (initiate → PUT bytes → complete) in one call — `call_platform_api` cannot do this (the middle hop is an off-base presigned URL). One `entrypoint` per test; supporting files use `test_asset`. Never logs the presigned URL or file bytes. |
-| `list_test_files` | `{ test_id }` | `{ files: [{ fileId, filename, fileRole, uploadState, sizeBytes }] }` |
-| `download_test_file` | `{ test_id, file_id }` | `{ downloadUrl, expiresInSeconds, filename }` — a short-lived presigned GET URL, not raw bytes. |
+| `upload_test_file` (write) | `{ test_id, filename, path?, content, role: 'entrypoint'\|'test_asset', content_type? }` | New files only. Send inline text as `content`. The server rejects `local_path`. Optional bundle `path` ends with `filename` and defaults to the root. Returns `{ fileId, uploadState, sizeBytes }`. |
+| `list_test_files` | `{ test_id }` | `{ files: [{ fileId, filename, path?, fileRole, uploadState, sizeBytes }] }` |
+| `download_test_file` | `{ test_id, file_id, include_content?, max_bytes? }` | External MCP clients receive a signed `url`, `expiresInSeconds` and `filename`. For inline UTF-8 use `include_content: true` (default 64 KiB, maximum 256 KiB). Loadrigo omits the signed URL and expiry from inline results. |
+| Edit a ready text file in place | `call_platform_api { method: 'PUT', path: '/v1/tests/{testId}/files/{fileId}/content', body: { content } }` | Replaces editable UTF-8 text up to 512 KiB, preserving file ID, name and role. JMX syntax errors return `422 bad_jmx_syntax` with `details.line` and `details.col`. |
+
+Before editing, use `list_test_files` to identify the ready file and `download_test_file` with
+`include_content: true` to verify its complete source. Loadrigo can truncate the entire serialized
+response at 32 KiB. Stop without writing on `CONTENT_FETCH_FAILED`, binary data, `contentOmitted`, `contentTruncated: true`,
+`…[truncated]` or any uncertain read. Never rebuild a file from excerpts or delete it to edit it.
+After an ambiguous save failure, re-read metadata and content before reporting an outcome or acting again.
+
+A pending file already reserves its name and role. Only one entrypoint is allowed. Stop and explain
+pending, conflicting or unsupported edits. After `UPLOAD_FAILED` or any completion error, check
+`list_test_files` for the returned `fileId`. If you received no ID, check the file list for a possible
+reservation. The file may already be ready. Report its state and never automatically retry, complete
+or delete it.
 
 ## Test data bindings
 
@@ -164,7 +177,7 @@ There is **no** `/v1/openapi.json`, `/v1/openapi` or `/v1/api-json` path. Asking
 `get_openapi`/`search_endpoints` serve MaxoPerf's own spec; `read_openapi` is for a spec the user
 points you at.
 
-### Uploading bytes — `call_platform_api` cannot send a file
+### Uploading new files
 
 `call_platform_api` sends **JSON only**. Every "attach a file" endpoint is either multipart or a
 presigned 3-step flow, so guessing a JSON body key for one always fails — `property
@@ -172,7 +185,7 @@ body/data/file/spec/source/url should not exist`, or `import_file_missing` when 
 accepted as an empty body.
 
 ```jsonc
-// ✅ Test scripts and assets: one call, the tool performs initiate → PUT bytes → complete
+// ✅ New test scripts and assets: one call, the tool performs initiate → PUT bytes → complete
 { "name": "upload_test_file", "arguments": {
   "test_id": "tst-0123456789",
   "filename": "load.js",
@@ -185,8 +198,7 @@ accepted as an empty body.
   "body": { "filename": "load.js", "content": "…" } } }
 ```
 
-Pass `local_path` instead of `content` only when the client can read a filesystem. Confirm with
-`list_test_files` — `uploadState` must read `uploaded`.
+Pass the file text as `content`. Confirm with `list_test_files` — `uploadState` must read `ready`.
 
 ### Secrets & bindings via the escape hatch
 
@@ -263,8 +275,7 @@ AI step tools: see `platform-features.md`. Runtime AI needs no approval.
 Every tool error is `{ isError: true, content: [{ type: "text", text: "<status> <code>: <detail>" }], structuredContent: { status, code, detail } }`.
 Common codes: `READ_ONLY_MODE` (write attempted in a read-only session), `FORBIDDEN_PATH`
 (`call_platform_api` deny-listed path), `TOO_MANY_QUERIES`/`TOO_MANY_FILTERS`/`TOO_MANY_SERIES`
-(`query_run_metrics` limits), `UPLOAD_FAILED`, `PATH_NOT_ALLOWED` (`upload_test_file` local_path
-traversal), `INVALID_ARGUMENTS`.
+(`query_run_metrics` limits), `UPLOAD_FAILED`, `PATH_NOT_ALLOWED` (`local_path` supplied), `INVALID_ARGUMENTS`.
 
 **CI/CD** (`reference/ci-cd.md`): `export_test_as_code {test_id}`, `list_deploy_hooks {workspace_id}`, `delete_deploy_hook {workspace_id, hook_id}`; `list_runs` takes `branch`. Hooks are created/rotated in the console only.
 
