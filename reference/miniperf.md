@@ -93,6 +93,7 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
   and push the frozen project first. Preview `miniperf cloud upload-results` using the run's
   `directory`. Check the external report digest and matching revision before upload.
   Upload and registration each need separate approval from a billable launch.
+- **Review a VarioTest or EUX test** with `get_miniperf_composite_review` and the parent `project_id` and `test_id`. Read each registered MiniPerf source in order, including repeated members. Supply the previous `digest` as `expected_digest` to check for changes. Stop on a mismatch. The review excludes overrides and costs and cannot approve a launch.
 - **Check a registered MiniPerf test** with `get_miniperf_review` (`project_id`, `test_id`) or `maxoperf miniperf review --project PROJECT --test TEST`. This read-only summary omits proof and binding values. Use `miniperf cloud review` privately to recover a file. Check receipts before retrying an uncertain launch. Recovery never grants permission to start traffic.
 - **Show a local run live** (MiniPerf or another local runner) with `maxoperf external-run start --project ID --name NAME`
   or hosted MCP `start_external_run`. It starts no runners and no load, and returns `runId`, `ingestUrl` and a
@@ -168,6 +169,7 @@ means it could not supply the body. A null or missing value leaves the capture s
 | --- | --- | --- |
 | `list_miniperf_migration_inventory` | `{ project_id, after? }` | Plan migration with project and test editor access. Read up to 100 tests per page. Each row gives the suggested route, saved versions and flow pins, draft and schedule counts, `scheduleDigest`, `dependencyDigest`, Vario and EUX relationships and binding counts. |
 | `set_miniperf_test_engine` (write) | `{ project_id, test_id, action: status\|switch\|rollback, native_test_id?, reader_version?, reason? }` | Per-record switch of a saved test to its registered native twin, or back. Read `status` first. `switch` needs the newest native reader version you support. Older readers get `MINIPERF_READER_INCOMPATIBLE`. Both writes are idempotent and audited server-side. Started runs keep their engine. It starts no run. |
+| `get_miniperf_composite_review` | `{ project_id, test_id, expected_digest? }` | Compare saved MiniPerf revisions, users and placement for VarioTest members or EUX roles. Read only. |
 | `get_miniperf_review` | `{ project_id, test_id }` | Inspect a registered test as an editor. The summary includes the revision, placement, users, browsers, estimated VU-hours, binding names and runtime limits. It omits the launch proof, binding values, private IDs and origins. |
 | `list_miniperf_sources` | `{ project_id }` | As a project editor, list uploads and restores newest first. Select the exact name and revision. A restore can repeat a hash with a new sequence. |
 | `list_miniperf_local_results` | `{ project_id }` | List imported local results (portable MiniPerf reports) newest first with name, revision, digest and createdAt. No report bodies. |
