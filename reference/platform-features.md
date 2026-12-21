@@ -1421,10 +1421,14 @@ the destination changes before retrying. Keep the checks in place.
   with `details.lineResults`).
 - Lines may reference `secret:NAME`, `var:NAME`, `config:KEY`, `data:COLUMN` (bound CSV column, first row while
   compiling), `vs:NAME` and `tunnel:NAME`.
-- Test settings `directive` (context for every line, never rendered) and `compileOnRun` are fields of
+- Test settings `directive` (context for every line, never rendered), `compileOnRun` and `aiMode` are fields of
   `browserSteps`: read the test, then `call_platform_api` `PUT /tests/{testId}` with the whole model, or set them in
   as-code `browserSteps`. Runtime twins (`compiled`, `runtimeInstruction`, `modeBy`) travel in the model; keep them.
   A file with these fields needs a `maxoperf` CLI newer than 1.3.1; older CLIs reject it.
+- `aiMode` (`compiled`, `runtime` or `onrun`; absent means auto) on `browserSteps` and on a scenario is the default mode
+  of every line without an `@mode` prefix. Precedence: the line, then its scenario, then the test, then auto. `onrun`
+  applies to `Use <flow>` lines only. Saved source keeps the modes the author wrote, so changing a default re-applies to
+  inheriting lines. It is the hosted form of the MiniPerf project and scenario `mode`.
 - Compile on run: every run first performs the whole journey once per selected browser, before any load (tell the
   user: it has side effects such as orders or sign-ups), asks no questions, and fails with no load when a line
   cannot be compiled. `get_run_status` and `get_run_summary` return `compileOnRun.failure`. `add_runners` answers
