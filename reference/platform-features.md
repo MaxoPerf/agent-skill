@@ -1226,11 +1226,15 @@ Each failure criterion takes `endOnly` (boolean). `true` judges it once, over th
 ends: `logic` / `windowSeconds` are ignored, it never stops a run early (whatever `action` says), and it is
 stored with `evaluator: "global-backend"`. A breach
 fails the run on the combined totals in every verdict mode, `per_runner` included. Send it in `failure_criteria` / `failure_criteria_override`
-(MCP), `failureCriteria` (API and test files). Omitted on a new criterion, it is `true` only for `<` / `<=`
+(MCP), `failureCriteria` (API and test files). Omitted on a new criterion, it is `true` only for `<`, `<=` or `!=`
 on a growing count (hits, succ, fail, error-count, bytes, rc*; not the `%` unit) with no window. Omitted on
 a stored criterion (same id, subject, condition), the stored value is kept. A changed
 subject or condition takes the default again. Criteria saved earlier are not
 changed: they breach continuously until `endOnly: true` is sent for them. Use it for "at least N requests".
+
+To require exactly five measured requests, use one breach rule per measured label with
+`subject: hits`, `condition: "!="`, `threshold: 5` and `endOnly: true`. A missing label counts as zero
+for this check. Give warm-up requests a separate label. Quote the operator in YAML.
 
 ## Script thresholds (k6 and MiniPerf YAML tests)
 
