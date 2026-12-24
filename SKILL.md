@@ -125,7 +125,7 @@ Drive the MCP tools in this exact sequence (see `reference/mcp-tools.md` for ful
    repeat with `role: "test_asset"` for any supporting files.
 4. `list_test_files { test_id }` — confirm the upload(s) are `ready`.
 5. If the test needs secrets or differs per environment, run **Step 5** now, before the first run.
-6. `start_run { test_id }` — starts the run. **Immediately surface the console deep link**
+6. Start only after explicit consent. For AI conditions first follow [Run Runtime AI](reference/platform-features.md#run-runtime-ai) and pass a fresh decision approval to `start_run`. Otherwise use `start_run { test_id }`. **Immediately surface the console deep link**
    (`<console origin>/runs/<runId>` — build it from the `runId` `start_run` returns and the
    console origin the user's MCP client is configured against) so the user can watch live if they
    want to.

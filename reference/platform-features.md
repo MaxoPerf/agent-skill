@@ -886,7 +886,7 @@ A multi-runner run waits at a barrier: every runner finishes booting and loading
 
 - `get_run_status` shows `syncStart`, `readyRunners` / `plannedRunners`, `startDeadlineAt`, and `startReleasedAt` + `startReleasedReason` (`all_ready` | `force`) once released.
 - `force_start_run { run_id }` releases a waiting run now with the runners that are ready (write tool; refused in read-only sessions). 409 `not_waiting` if the run is not waiting, 409 `not_applicable_for_fleet_run` for a browser-fleet run.
-- The wait is capped (default 15 minutes, incl. dependency prepare for composite members); if not every runner is ready by then the run is cancelled with cause `sync_start_timeout`. Tell the user to force start or opt out if boot is slow.
+- The wait is capped (default 15 minutes, incl. dependency prepare for composite members); if not every runner is ready by then the run is cancelled with cause `sync_start_timeout`. Never force start or opt out when verification is required. Check `startVerificationPending` and `forceStartBlockedReason` even if all runners look ready.
 - A run that starts its runners together gives the test script `MAXOPERF_RUN_START_RELEASED_AT`: the shared
   start instant in epoch milliseconds (k6: `__ENV.MAXOPERF_RUN_START_RELEASED_AT`). The variable is absent when
   that instant is unknown (sync start off or not applicable), so check that it is set.
@@ -1440,25 +1440,37 @@ the destination changes before retrying. Keep the checks in place.
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `get_runtime_ai_authorization` | `{ test_id }` | Test viewers can read the policy and current authorization. Browser tests use platform authorization. MiniPerf tests return the explicit grant approved at registration or `null`. |
-| `revoke_miniperf_runtime` (write, **destructive**) | `{ test_id }` | A test editor can revoke a MiniPerf grant. Returns the updated state with `authorization: null` and `available: false`. Browser tests return HTTP 400. |
-| `quote_runtime_ai` | `{test_id}` | Decision and token bounds for the active version, or `null` |
-| `list_runtime_ai_results` | `{run_id, limit?, cursor?}` | Redacted outcomes, reasons, and timings with `nextCursor` |
+| `get_runtime_ai_authorization` | `{ test_id }` | Browser tests use platform authorization. AI conditions require separate approval. Check interactive `generation` or the registered grant in `controlAuthorization` or `authorization`. |
+| `revoke_miniperf_runtime` (write, **destructive**) | `{ test_id, generation? }` | Confirm with the user first. Send the reviewed generation for interactive controls. Omit for permanent registered revocation. Verify `authorization: null`. |
+| `quote_runtime_ai` | `{ test_id, run_id?, source? }` | Include both optional fields for reruns. Decision and token bounds for the active version, or `null` |
+| `list_runtime_ai_results` | `{ run_id, limit?, cursor?, control_version? }` | Use `control_version: 1` for decision receipts. Redacted outcomes, reasons, and timings with `nextCursor` |
 
 Read `get_runtime_ai_authorization { test_id }` with test viewer access before diagnosing
 a Runtime AI issue. The `available` flag alone cannot tell you what was approved.
 
-**MiniPerf tests** use the explicit grant approved at registration. Check `authorization`
-for the allowed origins, modes and decision budget. A null value means no active grant.
+**Registered MiniPerf tests** use the explicit grant approved at registration. Check `controlAuthorization`
+for AI decisions and `authorization` for earlier grants. Inspect origins, modes and the decision budget.
+A registered decision grant is active even when `authorization` is null and the provider is unavailable.
 Only when the user requests revocation for this test, use `revoke_miniperf_runtime { test_id }`
 with test editor access in a writable session. The CLI equivalent is
 `maxoperf revoke-miniperf-runtime test TEST_ID --yes`. Verify that the response has
-`authorization: null`. Revocation prevents future use of that grant. It leaves existing
+`authorization: null` and no `controlAuthorization`. Revocation prevents future use of that grant. It leaves existing
 runs and past results in place. A new approval requires registering a new test.
-The deprecated authorization PUT changes nothing.
+The deprecated authorization PUT changes nothing. Registration and review responses use `decisionGrant` for tests with AI controls. The launch request still uses `runtime`. For a new registration, preview `miniperf cloud register` with the reviewed placement and runtime options, for example `--runtime-origin https://shop.example --runtime-mode decide --max-decisions 5 --share-evidence`. Confirm the exact source revision, origin, budget and evidence before adding `--apply`. Review the launch separately.
 
-**Browser tests** use platform authorization. Check `availability` for reasons that
-execution may be blocked. The MiniPerf revoke tool returns HTTP 400 for these tests.
+**AI conditions in browser and HTTP tests** require signed-in, read-only `decide` permission. Browser actions and assertions keep their platform authorization. Neither `act` nor `assert` grants `decide`.
+
+1. Preview without traffic. For example, use `if: {ai: "Is the order ready?"}` after a request. Author both paths. A valid false selects `else` if present. A failed check stops. Use `switch` for exact labels or `decide` and `save` to reuse a boolean or label for this user and iteration. Bound `waitFor` and `while` with `maxAttempts` and `timeout`. Bound `until` with `repeat` and `timeout`. For HTTP polling, use an explicit same-origin GET or HEAD `refresh`. Never repeat the original mutation. A frozen lock pins the question. Live controls still need permission. Strict replay (`miniperf run --frozen --strict-replay`) rejects them before traffic.
+2. Keep the exported test resource at schema version 1.13 or later with `browser-control-version` or `http-control-version`. Keep ordered case arrays, labels, IDs and HTTP request references. Store test-local definitions in `localFlows`, including engine, parameters, typed returns and steps. For example, bind a boolean return with `save: {ready: pickupReady}` on the flow call. Preserve `flows/<name>.yaml` and `authoring.json` privately. Use `--decision-controls` for `maxoperf export-miniperf` and `maxoperf import-miniperf`. With `import_browser_step_version`, check both destination version guards and verify the inactive snapshot before activation. Transfer, activation and compilation never grant permission to launch.
+3. For an interactive run call `quote_runtime_ai { test_id }`. For a rerun include `run_id` and the selected `source` (`run_snapshot` or `current_test`). Use `maxoperf runtime-ai-quote test TEST_ID --run-id RUN_ID --rerun-source run_snapshot --json` privately. Check the revision and `aiControlV1` capability. Show the user the allowed origins, masked evidence type, driver, users, worst-case decisions out of 30 and estimated usage. Confirm paid launch and evidence sharing explicitly. If a quote is incomplete, stop.
+4. Only after consent, pass `mini_perf_approval` to `start_run` or `rerun_run`. Copy the quote's `projectId`, `proof`, `users`, `revision`, `generation`, `authorizedBy` and `grant` exactly, plus `controlSha256` from `controls`. Set `kind: interactive`, `controlVersion: 1` and `authorized: true`. Set `sync_start: true` when `syncStartRequired`. Use the same source as the quote. For CLI launches, save the approval object in a private file outside the checkout. Use `maxoperf start run TEST_ID --miniperf-approval-file /private/grant.json` or `maxoperf rerun run RUN_ID --rerun-source run_snapshot --miniperf-approval-file /private/grant.json`. Obtain separate scheduling consent before submitting `miniPerfApproval` through `maxoperf api POST /v1/tests/TEST_ID/schedules --data @local.json`. Keep credentials, proofs and approval objects out of chat and version control.
+5. On a changed source, edit or 409 `stale_approval`, discard approval and review again. For `release_unavailable`, `ambiguous_catalog` or `unsupported_driver`, check the driver and placement. Never substitute another source or retry an uncertain launch through another client. Check the run list or receipt first.
+6. Read `list_runtime_ai_results { run_id, control_version: 1, limit: 5 }` or `maxoperf runtime-ai-results run RUN_ID --control-version 1`. For mixed runs, read action and assertion results separately without the version option. Follow `nextCursor`, refresh pending pages and restart after termination. Match observations and terminal receipts by `visitId`. Show the source path, user, iteration, attempt, selected arm, skipped slots, evidence reference, elapsed AI time and charge. Unknown cost is not zero. Never request raw evidence. For `RUNTIME_AI_DECISION_INVALID`, check labels and type. For `RUNTIME_AI_DECISION_UNCERTAIN`, check the last confirmed action. For `RUNTIME_AI_ATTEMPTS_EXHAUSTED`, review the final observation before raising limits.
+7. For **Configuration → Runtime AI grant → Revoke grant**, confirm the test and affected schedules. Pass the current `generation` from `get_runtime_ai_authorization` to `revoke_miniperf_runtime` or use `maxoperf revoke-miniperf-runtime test TEST_ID --generation N --yes`. Verify the next generation and `authorization: null`. Reapprove on Run or replace affected schedules after review. Prior actions remain in effect.
+
+**CI launch** requires one reviewed saved test. After explicit approval, put only the interactive approval object in a private file outside the checkout. Use `maxoperf run --test-id TEST_ID --miniperf-approval-file /private/grant.json`. In the GitHub Action use `test-ids: TEST_ID` and `miniperf-approval-file: /private/grant.json`. Do not combine this with file sync, tags, smoke runs or configuration overrides. Delete the file after use.
+
+**Browser steps without AI conditions** use platform authorization. Check `availability` for reasons that execution may be blocked.
 
 1. Review the evidence policy and decision limit. Runtime AI sends a redacted viewport image and limited page structure of the pages a run visits to the AI provider. MaxoPerf retains the run outcome, timing, and usage metadata. This includes every site the run visits, including pages behind a login.
 2. Activate the reviewed version with `activate_browser_step_version`. Before starting the run,

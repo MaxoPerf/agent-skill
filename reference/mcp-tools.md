@@ -70,11 +70,11 @@ or delete it.
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `start_run` (write) | `{ test_id, engine_kind?, recording_layout?: 'tiled'\|'solo', config_overrides?: {KEY: value} }` | `{ runId, status }`. Idempotent — identical retry reuses the run instead of double-launching. |
+| `start_run` (write) | `{ test_id, engine_kind?, recording_layout?: 'tiled'\|'solo', config_overrides?: {KEY: value}, sync_start?, mini_perf_approval? }` | `{ runId, status }`. Obtain explicit approval. Check status after uncertainty. Never retry by another route. |
 | `get_run_status` | `{ run_id, response_format? }` | Lifecycle status: `queued \| allocating \| starting \| running \| stopping \| passed \| failed \| cancelled`. Poll this after `start_run`/`rerun_run`. Failed runs add `failure` + `runnerFailures[]`. Fleet run adds `fleetId`/`fleetName`. CI runs add `ciContext`. |
 | `list_runs` | `{ workspace_id?, test_id?, status?, engine?, q?, from?, to?, page?, response_format? }` | Paginated run list; concise by default. |
 | `cancel_run` (write, **destructive**) | `{ run_id, mode?: 'graceful'\|'kill', reason? }` | Cancels a run — cannot be undone. **Always confirm with the user before calling.** Not registered at all in read-only sessions. |
-| `rerun_run` (write) | `{ run_id, source: 'run_snapshot'\|'current_test' }` | New run derived from an existing one. `run_snapshot` (recommended) reproduces exactly what ran; `current_test` rebuilds from the test as it exists today. Idempotent like `start_run`. Fleet run → 409 `not_applicable_for_fleet_run`. |
+| `rerun_run` (write) | `{ run_id, source: 'run_snapshot'\|'current_test', sync_start?, mini_perf_approval? }` | Quote the selected source and obtain fresh approval for AI conditions. AI checks run again. Fleet run → 409 `not_applicable_for_fleet_run`. |
 | `force_start_run` | `{run_id}` | platform-features.md (Sync) |
 | `add_runners` (write) | `{ run_id, additions: [{ location_plan_row_id, count }] }` | Scales up a live run at existing location-plan rows; added runners inherit the run's resolved size. Fleet run → 409 `not_applicable_for_fleet_run`. |
 
@@ -268,7 +268,7 @@ payload is genuinely needed (e.g. debugging a specific field).
 
 ## AI browser steps
 
-AI step tools: see `platform-features.md`. Runtime AI needs no approval.
+AI step tools: see `platform-features.md`. AI conditions require a fresh `decide` grant.
 
 ## Error envelope
 

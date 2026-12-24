@@ -235,7 +235,7 @@ means it could not supply the body. A null or missing value leaves the capture s
 | `get_miniperf_composite_launch_review` | `{ project_id, test_id }` | Review a VarioTest or EUX start: schedule, criteria, totals (runs, users, workers, seconds, VU-hours), blockers and digest. Read only. |
 | `start_miniperf_composite_run` | `{ project_id, test_id, digest, idempotency_key, authorize_start: true }` | Billable. Start the reviewed composite after the user confirmed the digest. Cancels when the digest changed or blockers exist. |
 | `get_miniperf_composite_receipt` | `{ project_id, test_id, digest, idempotency_key }` | Read the run for a start key after a lost response. Read only. |
-| `get_miniperf_review` | `{ project_id, test_id }` | Inspect a registered test as an editor. The summary includes the revision, placement, users, browsers, estimated VU-hours, binding names and runtime limits. It omits the launch proof, binding values, private IDs and origins. |
+| `get_miniperf_review` | `{ project_id, test_id }` | Inspect a registered test as an editor. The summary includes the revision, placement, users, browsers, estimated VU-hours, binding names, runtime limits, control demand, driver and required synchronization. It omits the launch proof, binding values, private IDs and origins. |
 | `list_miniperf_sources` | `{ project_id }` | As a project editor, list uploads and restores newest first. Select the exact name and revision. A restore can repeat a hash with a new sequence. |
 | `list_miniperf_local_results` | `{ project_id }` | List imported local results (portable MiniPerf reports) newest first with name, revision, digest and createdAt. No report bodies. |
 | `get_miniperf_local_result` | `{ project_id, name, digest, revision? }` | Export one imported report as `payload`. Save it as JSON and run `miniperf import FILE --format miniperf-report` to import it locally again. Omit `revision` for results stored without source. |
@@ -290,9 +290,9 @@ The vendor connectors read the same shared fixtures as MiniPerf's own adapters (
 
 ## AI browser steps
 
-See [Runtime AI](platform-features.md#run-runtime-ai) for the approval and revocation workflow.
+For browser and HTTP decisions, preview the revision and the maximum decision count. Review each origin and the masked evidence. Registration needs explicit permission for `--runtime-mode decide` and `--share-evidence`. Strict replay refuses live conditions before traffic. See [Runtime AI](platform-features.md#run-runtime-ai) for approval, reruns, receipts and revocation.
 
 | Tool | Args | Returns |
 | --- | --- | --- |
-| `get_runtime_ai_authorization` | `{ test_id }` | Test viewers can read the policy and current authorization. Browser tests use platform authorization. MiniPerf tests return the explicit grant approved at registration or `null`. |
-| `revoke_miniperf_runtime` (write, **destructive**) | `{ test_id }` | A test editor can revoke a MiniPerf grant. Returns the updated state with `authorization: null` and `available: false`. Browser tests return HTTP 400. |
+| `get_runtime_ai_authorization` | `{ test_id }` | Browser tests use platform authorization. AI conditions require separate approval. Check interactive `generation` or the registered grant in `controlAuthorization` or `authorization`. |
+| `revoke_miniperf_runtime` (write, **destructive**) | `{ test_id, generation? }` | Confirm with the user first. Send the reviewed generation for interactive controls. Omit for permanent registered revocation. Verify `authorization: null`. |
