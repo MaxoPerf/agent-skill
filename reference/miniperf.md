@@ -116,7 +116,14 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
   Optionally narrow generation with `--scenario NAME` and at most one of `--step`, `--until` or
   `--changed` (MCP `scenario`, `step`, `until`, `changed`). The frozen copy still needs every
   other step already compiled in the source lock.
-- **Run a MiniPerf project in the cloud** with its cloud extension. Preview `miniperf cloud push`
+- **Run one MiniPerf journey file in the cloud** with `miniperf cloud run shop.yaml --region REGION`
+  and `MAXOPERF_API_KEY`. Without a terminal it writes and starts nothing: it prints the account,
+  project, targets, files, load and failure criteria, then the approval command. Show that review and
+  run the printed command only after explicit approval. It can start billable load, and each start
+  adds a saved test. After an unconfirmed start run the printed `cloud status` line before repeating
+  the same command. Its key cannot start a second run. The printed `cloud cancel` line stops the run.
+  If `miniperf cloud --help` lists no `cloud run FILE`, take the steps below.
+- **Run a MiniPerf project in the cloud step by step** with its cloud extension. Preview `miniperf cloud push`
   and review files before transfer. Register the uploaded revision with `miniperf cloud register`.
   Preview `miniperf cloud run` with its review file, destination and launch key. Verify targets,
   load, bindings and any AI evidence permissions. For an approved launch, repeat the preview
