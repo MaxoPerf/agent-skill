@@ -132,19 +132,20 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
 The CLI roles intentionally overlap and may grow. For shared operations, use the same MaxoPerf APIs
 and preserve their resource, revision, authorization and retry semantics. Choose one execution path.
 After an uncertain launch, check its receipt before retrying with the original key. Never launch
-again through the other CLI. Check installed command help and server capabilities first. Exchange
-and managed MiniPerf commands require matching development builds.
+again through the other CLI. Check installed command help and server capabilities first. Keep
+both CLIs up to date when they exchange projects.
 
 ## Write and run a local journey
 
-Start with `miniperf run http://localhost:3000 --users 10 --duration 30s`. It writes a journey under
+Start with `miniperf run https://demo.maxoperf.com --users 10 --duration 30s`, then use the address of the
+user's own application. It writes a journey under
 `.miniperf/quick/`, prints the load and fails with exit 3 if any request failed. Neither option means
 one request, users alone 30 s, duration alone one user. Both options also override a journey file with
 one execution row. `miniperf run FILE` runs a file, including a workload file that only names a script
 under `scenario`; `--users`, `--duration` and `--frozen` are refused for it.
 
 ```yaml
-baseURL: http://localhost:3000
+baseURL: https://demo.maxoperf.com
 execution:
   - scenario: shop
 scenarios:
