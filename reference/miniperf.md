@@ -16,6 +16,7 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
 - **Run a test** with MiniPerf. Start with `miniperf plan miniperf.yaml --explain` for local
   inspection. To replay a reviewed journey, use `miniperf compile miniperf.yaml`, inspect the
   lock and use `miniperf run miniperf.yaml --frozen` only for authorized targets and load.
+  Read "Write and run a local journey" before writing YAML.
   Local planning needs no MaxoPerf connection. Local results have no managed run link.
 - **Plan a MiniPerf migration** with project and test editor access. Call hosted MCP
   `list_miniperf_migration_inventory` with `project_id`. For an authorized CLI workflow use
@@ -63,8 +64,8 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
   in their saved order and review fresh locators and expected values independently.
   For fresh form steps preserve `go`, `type`, `press`, `wait`, `click` and `assertText` in order.
   Review the explicit URL, nonsecret literal input and wait duration in the instruction.
-  Use ordinary compilation for navigation and form entry. Live provider selection supports
-  one observed click followed by text checks with explicit page-sharing consent.
+  Use ordinary compilation for navigation and form entry. A local line that needs the page
+  is compiled in a browser; see "Write and run a local journey".
   An authored `compiled` list can omit `action` and `mode` in the MiniPerf development
   build when the effective mode is auto or compiled. MaxoPerf exports explicit fields.
   For one named `storeText` or `storeValue`, keep `save` on the parent. Verify the child ID,
@@ -110,6 +111,8 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
   or hosted MCP `compile_miniperf_project` with `authorize_generation: true`.
   After interruption use `maxoperf miniperf compile-status` or `get_miniperf_compilation` with
   the identical selection and key. Inspect the returned frozen copy before any launch.
+  Cloud compile opens no browser, sends nothing of a page and answers with actions only, so it does not
+  detect a partly done step. A new or changed English line needs AI, so call limit 0 fails for it.
   Optionally narrow generation with `--scenario NAME` and at most one of `--step`, `--until` or
   `--changed` (MCP `scenario`, `step`, `until`, `changed`). The frozen copy still needs every
   other step already compiled in the source lock.
@@ -124,6 +127,57 @@ and preserve their resource, revision, authorization and retry semantics. Choose
 After an uncertain launch, check its receipt before retrying with the original key. Never launch
 again through the other CLI. Check installed command help and server capabilities first. Exchange
 and managed MiniPerf commands require matching development builds.
+
+## Write and run a local journey
+
+Start with `miniperf run http://localhost:3000 --users 10 --duration 30s`. It writes a journey under
+`.miniperf/quick/`, prints the load and fails with exit 3 if any request failed. Neither option means
+one request, users alone 30 s, duration alone one user. Both options also override a journey file with
+one execution row. `miniperf run FILE` runs a file, including a workload file that only names a script
+under `scenario`; `--users`, `--duration` and `--frozen` are refused for it.
+
+```yaml
+baseURL: http://localhost:3000
+execution:
+  - scenario: shop
+scenarios:
+  shop:
+    steps:
+      - transaction: Checkout
+        steps:
+          - request: /products
+          - request: /checkout
+            label: Place order
+reporting:
+  - module: passfail
+    criteria:
+      - p95 of Checkout > 500ms
+      - fail > 1%
+```
+
+- **Criteria.** Journeys use failure criteria only; there is no `thresholds` or `expect` key. Operators
+  `>=`, `<=`, `==`, `=`, `!=`, `<` and `>` work with or without spaces, a label can be quoted and every
+  percentile from `p0` to `p100` is computed. A label that matches nothing is refused before traffic.
+  Rules are checked at the end of the run; `stop: true`, time windows, `bytes` and `avg-lt` are refused.
+- **Error budget.** With a `fail` rule, a failed step counts the iteration as failed and the user goes on.
+  Without one that counts it, the user ends and the run exits 1.
+- **Missing labels in workload files.** A local run fails with exit 3 unless the rule has
+  `optional: true`. A managed runner only warns.
+- **Unknown keys** are errors with line, column and a suggestion (`miniperf check FILE`). A managed run
+  only warns about a new check.
+- **English steps.** A plain text line under `steps` is a step. New actions need an AI provider: the saved
+  or installed one is found once (`miniperf ai use`). Current locks and explicit steps replay without one.
+  Old `provider: native` locks replay while the line is unchanged.
+- **The page.** For a line that needs the page, a terminal run asks once, then opens a browser. The page is
+  shared with the named provider by default: its elements and texts and, on request, parts of the DOM or a
+  screenshot. Passwords, project secrets and field values are never sent. An HTTP step without a URL may read up
+  to 4 GET or HEAD addresses of the project's own origins, without credentials. Without a terminal this needs
+  `--allow-generated`. `--no-share-page` (SDK `sharePage: false`) turns it off. Replay sends nothing.
+  The AI can look closer, act on the page to find out more, ask which was meant or refuse, and a partly
+  done step fails. This holds for the local CLI, the MiniPerf MCP server and the SDK, not cloud compile.
+- **Results.** `miniperf inspect` opens the last run, `--compare` shows the change and `--html FILE` writes
+  a report. `miniperf ci` exits 0 pass, 1 error or failed check, 2 usage, 3 criterion breach, 4 frozen
+  lock drift, and skips workload files.
 
 ## Diagnose a MiniPerf load
 
@@ -181,7 +235,7 @@ means it could not supply the body. A null or missing value leaves the capture s
 | `import_miniperf_local_result` (write) | `{ project_id, name, revision?, payload }` | Import the JSON that `miniperf project report` or `miniperf import --report` writes, including `contentSha256`. Starts no load; the report stays untrusted. Repeating it returns the same receipt. |
 | `start_external_run` (write) | `{ project_id, name }` | Register a local test so its results appear live. Returns runId, ingestUrl and a run-scoped ingestToken. Starts no load. |
 | `finish_external_run` (write) | `{ project_id, run_id, status }` | Report the verdict (`passed` or `failed`) of a live external run. |
-| `compile_miniperf_project` (write) | `{ project_id, name, revision, test_id, output, max_calls, scenario?, step?, until?, changed?, idempotency_key, authorize_generation: true }` | Only after explicit approval of the source, test, separate output name and generation budget of 0–100 calls. Generation may incur charges. It starts no load. |
+| `compile_miniperf_project` (write) | `{ project_id, name, revision, test_id, output, max_calls, scenario?, step?, until?, changed?, idempotency_key, authorize_generation: true }` | Only after explicit approval of the source, test, separate output name and generation budget of 0–100 calls. A new or changed English line needs AI, so 0 fails for it. Compiles actions only, from no page. Generation may incur charges. It starts no load. |
 | `get_miniperf_compilation` | `{ project_id, name, revision, test_id, output, max_calls, idempotency_key }` | After an interruption or a pending response, look up the receipt with the original inputs and key. Check for `ready`, `pending`, `failed` or `missing`. Never retry generation automatically. |
 
 For a complete inventory, omit `after` on the first read. Keep `project_id` fixed and pass
