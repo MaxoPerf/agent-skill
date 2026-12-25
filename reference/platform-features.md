@@ -15,7 +15,7 @@ is the right reach, not an API dump (see `reference/mcp-tools.md` for exact args
 
 | Situation | Reach for | Tool names |
 | --- | --- | --- |
-| The target is running locally or not deployed yet | A reverse tunnel — exposes it at `tunnel-<name>.maxoperf.com` so a MaxoPerf test can hit it | `create_tunnel`, `list_tunnels`, `get_tunnel`, `stop_tunnel`, `get_tunnel_stats` |
+| The target is running locally or not deployed yet | A reverse tunnel — exposes it at `<name>.maxoperf-tunnel.com` so a MaxoPerf test can hit it | `create_tunnel`, `list_tunnels`, `get_tunnel`, `stop_tunnel`, `get_tunnel_stats` |
 | The user wants parallel real-browser capacity to drive with their **own** script/CI/exploratory automation — not a MaxoPerf-orchestrated test run | A browser fleet — managed Selenium-Grid/Playwright-`connect()`/CDP endpoint | `create_browser_fleet`, `get_browser_fleet`, `list_browser_fleets`, `list_browser_fleet_sessions`, `list_browser_fleet_runs`, `scale_browser_fleet`, `release_browser_fleet_browsers`, `start_browser_fleet`, `stop_browser_fleet`, `update_browser_fleet`, `delete_browser_fleet` |
 | The test's target depends on something you don't want to hit for real (a third-party API, a flaky/rate-limited/costly downstream) | A virtual service — deploy a mock/simulated backend, point the test at its `endpointUrl` | `list_virtual_services`, `get_virtual_service`, `create_virtual_service`, `deploy_virtual_service`, `stop_virtual_service`, `delete_virtual_service`, `list_virtual_service_catalog`, `list_virtual_service_bindings` |
 | The mock needs to remember things across requests — "give each virtual user its own cart", a login-then-act flow, a full fake CRUD API, a counted flow, backing up/restoring a demo | Stateful mocks on that virtual service — variables, captures, transforms, cases, counters, the one-click CRUD generator, backups, and Try it | `create_vs_transaction`/`update_vs_transaction` with `state`/`cases`/`then_ops`, `create_vs_crud_resource`, `get_virtual_service_state`, `list_vs_state_callers`, `get_vs_state_value`/`set_vs_state_value`/`delete_vs_state_value`, `forget_vs_state_caller`, `reset_vs_state_flows`, `clear_vs_state`, `list_vs_state_backups`/`create_vs_state_backup`/`restore_vs_state_backup`/`delete_vs_state_backup`, `export_vs_state`, `try_virtual_service`, `list_transform_snippets` |
@@ -45,7 +45,7 @@ must equal the workspace name exactly. It is not available to Loadrigo — send 
 
 ## Reverse tunnels
 
-**What it is.** A public TLS URL (`https://tunnel-<name>.maxoperf.com`) that forwards to a port on
+**What it is.** A public TLS URL (`https://<name>.maxoperf-tunnel.com`) that forwards to a port on
 the user's machine once their client connects (`npx @maxoperf/tunnel http <port> --token
 <clientToken>`). The tunnel and URL persist; `stop_tunnel` disconnects the client without deleting
 either.

@@ -220,7 +220,7 @@ anomaly method's false-positive controls.
 ## Reverse tunnels (expose a local port on a public URL)
 
 Separate from load testing: MaxoPerf also gives a local service a public, TLS-terminated
-`https://tunnel-<name>.maxoperf.com` URL (like ngrok, free). Use this when the user wants to share
+`https://<name>.maxoperf-tunnel.com` URL (like ngrok, free). Use this when the user wants to share
 a local app, receive a webhook locally, or make a not-yet-deployed target reachable so they can then
 test it. The MCP tunnel tools are documented in `reference/mcp-tools.md` — never guess their names.
 

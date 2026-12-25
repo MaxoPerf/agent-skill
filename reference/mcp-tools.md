@@ -236,7 +236,7 @@ signal catalog, the VU-shortfall check, and the anomaly method's false-positive 
 
 ## Reverse tunnels
 
-Expose a local/undeployed target on a public `https://tunnel-<name>.maxoperf.com` URL: `create_tunnel`
+Expose a local/undeployed target on a public `https://<name>.maxoperf-tunnel.com` URL: `create_tunnel`
 (returns the URL + a one-time `clientToken` + a ready `runCommand`), `list_tunnels`, `get_tunnel`,
 `stop_tunnel`, `get_tunnel_stats`. The user brings it online with the CLI
 (`npx @maxoperf/tunnel http <port> --token <clientToken>`; omit `--token` for a zero-signup guest tunnel). The
