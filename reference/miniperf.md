@@ -291,6 +291,8 @@ The vendor connectors read the same shared fixtures as MiniPerf's own adapters (
 
 ## AI browser steps
 
+A question in `if`, `switch`, `while` or `decide` without a mode is `auto`: preparation makes a fixed rule when the question names a JSON field and its value, a status number, or an exact text in quotes, and a live answer otherwise. A project registered with the CLI is frozen: there a question without a mode and without a lock entry stays live. Tell the user which questions stay live, because each one costs an AI call per visit. To get a rule, name the field and its value or quote the text, or compile with MiniPerf and upload the lock.
+
 For browser and HTTP decisions, preview the revision and the maximum decision count. Review each origin and the masked evidence. Registration needs explicit permission for `--runtime-mode decide` and `--share-evidence`. Strict replay refuses live conditions before traffic. See [Runtime AI](platform-features.md#run-runtime-ai) for approval, reruns, receipts and revocation.
 
 | Tool | Args | Returns |
