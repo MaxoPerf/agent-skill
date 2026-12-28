@@ -122,6 +122,8 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
   run the printed command only after explicit approval. It can start billable load, and each start
   adds a saved test. After an unconfirmed start run the printed `cloud status` line before repeating
   the same command. Its key cannot start a second run. The printed `cloud cancel` line stops the run.
+  A question with `mode: compiled` runs too once `miniperf compile` has put its rule in the lock, because it
+  needs no AI at run time. A question without a rule is refused with the compile command, and runtime AI needs its own review.
   If `miniperf cloud --help` lists no `cloud run FILE`, take the steps below.
 - **Run a MiniPerf project in the cloud step by step** with its cloud extension. Preview `miniperf cloud push`
   and review files before transfer. Register the uploaded revision with `miniperf cloud register`.

@@ -9,13 +9,13 @@ pinned to the MaxoPerf platform source and is kept honest by an automated lint t
 ## Supported executors (`SUPPORTED_ENGINE_EXECUTORS`)
 
 MaxoPerf runs tests through [MiniPerf](https://getminiperf.org/docs/ExecutionSettings/). The platform
-currently supports exactly these 22 executors. This is the **only** list of valid `engine_kind` /
+currently supports exactly these 24 executors. This is the **only** list of valid `engine_kind` /
 `executor` values — do not use anything outside it.
 
 <!-- executors:begin -->
 ab, apiritif, external, gatling, grinder, jmeter, junit, k6, locust, molotov,
-mocha, pbench, playwright, robot, scalable, selenium, siege, miniperf-yaml, testng,
-tsung, vegeta, wdio
+mocha, newman, nunit, playwright, pytest, robot, selenium,
+siege, miniperf, testng, tsung, vegeta, wdio, xunit
 <!-- executors:end -->
 
 ### Everyday picks (start here)
@@ -31,9 +31,11 @@ tsung, vegeta, wdio
 | Scala/Akka-style scripted load | `gatling` | Reuse an existing Gatling simulation | `*.scala` |
 
 The remaining executors (`ab`, `apiritif`, `external`, `grinder`, `junit`, `molotov`, `mocha`,
-`pbench`, `robot`, `scalable`, `siege`, `miniperf-yaml`, `testng`, `tsung`, `vegeta`) exist for advanced
-or legacy-asset cases — pick them only when the user already has a matching existing asset, or
-explicitly asks for that tool by name.
+`newman`, `nunit`, `pytest`, `robot`, `siege`, `miniperf`, `testng`, `tsung`,
+`vegeta`, `xunit`) exist for advanced or legacy-asset cases — pick them only when the user already has a
+matching existing asset, or explicitly asks for that tool by name. `pbench` and `scalable` are not in the list:
+MiniPerf has no engine for them, and an upload that names one is refused with `422 EXECUTOR_NOT_SUPPORTED` and the
+test cannot start, so choose another executor.
 
 ## Browser-recordable executors (`BROWSER_RECORDABLE_ENGINE_KINDS`)
 
@@ -45,8 +47,7 @@ selenium, selenium-ts, wdio, side, playwright
 ```
 
 If the intake target is "browser/UI flow," pick one of these. If it is "API/protocol only,"
-pick a protocol engine (`k6`, `jmeter`, `gatling`, `locust`, `vegeta`, `ab`, `siege`, `tsung`,
-`pbench`, ...) — do not default a pure API test onto a browser engine.
+pick a protocol engine (`k6`, `jmeter`, `gatling`, `locust`, `vegeta`, `ab`, `siege`, `tsung`, ...) — do not default a pure API test onto a browser engine.
 
 ## `loadProfile` schema (from `apps/api/src/v1/tests/dto/load-profile.dto.ts`)
 
