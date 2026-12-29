@@ -268,7 +268,7 @@ Preview again before resuming. Neither digest grants approval.
 
 ## MiniPerf notes on shared tools
 
-`get_test` adds concise `apmCriteria`. Read detailed `failureCriteria` before editing. `get_run_status` `criteria` includes per-rule status, and required APM `no-data` fails without a measured breach.
+`get_test` adds concise `apmCriteria`. Read detailed `failureCriteria` before editing. `get_run_status` `criteria` includes per-rule status (`pending`, `ok`, `breached`, `skipped`, `no-data`, `unknown`), and required APM `no-data` fails without a measured breach. `unknown` means the runners gave no clear result for this rule. If the run failed, it may be the cause. Check the run log.
 
 | Tool | Args | Returns |
 | --- | --- | --- |
@@ -286,6 +286,10 @@ MiniPerf polls ten kinds of monitor source for failure criteria. Use the table t
 | `datadog`, `dynatrace`, `new-relic` | Yes, through a workspace APM integration attached to the test. The worker never sees the key | Console test APM panel and workspace integrations. API `GET/PUT /v1/tests/{id}/apm` and `/v1/workspaces/{workspaceId}/apm-integrations`. MCP `list_apm_integrations`, `upsert_apm_integration`, `test_apm_integration`, `get_test_apm`, `set_test_apm`, `get_run_apm`. CLI `maxoperf miniperf monitor` |
 | `prometheus`, `mimir`, `loki`, `elasticsearch`, `influxdb`, `graphite`, `server-agent`, `local` | Yes when the project carries no `*-env` credential binding. Evidence flows with the run | Criteria and verdicts through `get_run_status` `criteria`. No workspace integration to attach |
 | `command`, `ssh`, plugin modules, any source with a credential binding | No. Refused at admission with the kind named | Run locally with `--allow-monitor` |
+
+Engine plugins run only in local MiniPerf. Remove plugins from the journey or run it locally.
+
+A managed run always uses one engine thread per runner. To add load, add runners.
 
 Several `executor: http` executions in one API project run locally with `miniperf run --executor ENGINE` as concurrent groups. `plan --executor ENGINE` previews each group and the total users and requests first. A managed native API run takes one execution, so upload each group as its own test.
 

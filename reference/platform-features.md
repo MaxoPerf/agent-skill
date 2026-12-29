@@ -911,6 +911,14 @@ After launch, read the run's startup allocation snapshot for the admitted distri
 The MaxoPerf CLI provides `preview-startup-vus test <id>` with optional `--data JSON|@file` overrides
 and `preview-draft-startup-vus test --project-id <id>` with the draft flags.
 
+## Late results
+
+Results can arrive late while a run is still producing them. Read these fields before you say a run stopped.
+
+- `get_run_results` (JSON): `resultsFreshness.ageMs` is the time since the newest sample was measured, and `resultsFreshness.arrivalAgeMs` is the time since results last arrived (`lastArrivalAt`). A large `ageMs` with a small `arrivalAgeMs` means results are late, not stopped. `ingestionDelay.storageDelayMs` is the time from arrival to being stored, and may be null. `currentVusAt` is when the current users number was measured.
+- `get_runner_health`: `lastHeartbeatAt` on a runner stats row is the runner's real last heartbeat time (UTC). The row's `eventTime` is the time of the stats.
+- `get_live_controls`: `acknowledgedAt` on a control is when the runners confirmed the new number. It is null until every targeted runner applied it.
+
 ## Live controls (steering a running run)
 
 **What it is.** Changes applied to a run WHILE it runs, without restarting it: the virtual-user
@@ -1053,6 +1061,7 @@ A criterion's `label` is an exact, case-sensitive **sample-label filter**, not a
   `create_test` result carries `warnings: [{ code: "CRITERION_LABEL_UNKNOWN", criterionId, label }]`.
 - A criterion that matched zero samples in a run is reported with status `no-data` — it did not
   evaluate, so fix the label (or use `"ANY"`) rather than reading it as a pass.
+- `unknown` means the runners gave no clear result for this rule. If the run failed, it may be the cause. Check the run log. Do not read it as a pass.
 - Human-readable text belongs in `message`, which becomes the criterion's summary line.
 
 ## Root cause analysis
@@ -1217,7 +1226,8 @@ Read `get_test` again and record the assigned rule ID. Launch separately after r
 freezes the query and rejects missing bindings or incompatible units. After settlement, match the ID
 to `criterionId` in `get_run_status` → `criteria`. A maximum of 1,000 ms passes (`ok`). A point of
 1,001 ms breaches the rule (`breached`). Missing evidence (`no-data`) fails the required check
-without a measured breach. Keep a null `observedValue` distinct from zero. Use `get_run_summary`
+without a measured breach. `unknown` means the runners gave no clear result for this rule. If the run failed, it may be the cause. Check the run log. The statuses are
+`pending`, `ok`, `breached`, `skipped`, `no-data` and `unknown`. Keep a null `observedValue` distinct from zero. Use `get_run_summary`
 for the verdict and `get_run_apm` for delivery diagnostics.
 
 ## Failure criteria: evaluate at end only
@@ -1504,6 +1514,8 @@ carries its `sessionId`/`compileId`): poll that one, or wait a minute and call `
 Flows are named, versioned blocks of compiled steps a test runs with a `Use <name>` line; the page map names
 the elements the compiler found, so one locator fix reaches every test. All tools take `workspace_id`
 (except the single-test form of `update_tests_to_latest`). Guide: `reference/browser-tests.md` (section "Reuse steps").
+
+A line that starts with Use calls a saved flow when it gives the flow's exact name, or a name with NAME=value. Any other line is a normal instruction.
 
 | Tool | Args | Returns / notes |
 | --- | --- | --- |
