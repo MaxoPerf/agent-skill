@@ -741,14 +741,14 @@ consumption against the metered dimensions is `GET /v1/billing/quotas`.
 When the user asks for more than the plan allows, say what the ceiling is and offer the largest
 run that fits — do not silently shrink the request, and do not send it knowing it will be rejected.
 
-**Prepaid credit (one-time payments).** A plan can be paid either by a PayPal subscription or from a
-prepaid credit balance funded by one-time PayPal payments. `GET /v1/billing/credit` returns the
+**Prepaid credit.** The console sells plans by PayPal subscription only. Some accounts still hold a prepaid
+credit balance from earlier one-time payments or a grant. `GET /v1/billing/credit` returns the
 balance, the ledger and — for a credit-funded plan — `fundingSubscription`. `subscriptionStatus:
 "past_due_credit"` means the balance did not cover the renewal: the plan and its limits stay in force
-until `fundingSubscription.graceEndsAt`, then the account moves to `free` (the balance is kept). A
-top-up needs the customer's approval in PayPal, so never try to pay from an agent: point the user to
-**Billing → Prepaid credit → Top up** in the console. Prepaid credit does not expire and is not
-refundable.
+until `fundingSubscription.graceEndsAt`, then the account moves to `free` (the balance is kept).
+Paying needs the customer's approval in PayPal, so never try to pay from an agent: point the user to
+**Billing → Plans**, or for a credit-funded plan to **Subscribe with PayPal** on **Billing → Overview**.
+Prepaid credit does not expire and is not refundable.
 
 ## On-demand browser inspection (`inspect_url`)
 
