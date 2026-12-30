@@ -117,7 +117,8 @@ For CLI guidance or an authorized repository workflow, start with the user's goa
   `--changed` (MCP `scenario`, `step`, `until`, `changed`). The frozen copy still needs every
   other step already compiled in the source lock.
 - **Run one MiniPerf journey file in the cloud** with `miniperf cloud run shop.yaml --region REGION`
-  and `MAXOPERF_API_KEY`. Without a terminal it writes and starts nothing: it prints the account,
+  and `MAXOPERF_API_KEY`. `REGION` is a cloud region (`us-east-1`) or the ID of a shared or private Kubernetes
+  location (`pdc-…`, from `list_execution_locations`), which runs one worker. Without a terminal it writes and starts nothing: it prints the account,
   project, targets, files, load and failure criteria, then the approval command. Show that review and
   run the printed command only after explicit approval. It can start billable load, and each start
   adds a saved test. After an unconfirmed start run the printed `cloud status` line before repeating
