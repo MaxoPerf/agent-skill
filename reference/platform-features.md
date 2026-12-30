@@ -1577,7 +1577,7 @@ Tool arguments:
 | `set_account_member_role` (write) | `{ member_id, account_role: 'owner'\|'billing_manager'\|'member' }` | Account owners only; the last owner cannot be demoted (409). |
 | `remove_account_member` (write) | `{ member_id }` | Removes the person from every team, revokes their access and the API keys they made here. Owners only; never the last owner. |
 | `resend_account_invite` (write) | `{ invite_id }` | Re-sends a pending invite and extends expiry 7 days; one resend per minute. |
-| `get_billing_contact` | *(none)* | `{ configured, name, email, canManage }` — where receipts and payment notices go. |
+| `get_billing_contact` | *(none)* | `{ configured, name, email, canManage }` — where receipts and payment notices go. Neither billing contact tool works with an API key or in Loadrigo chat; use Billing in the console there. |
 | `set_billing_contact` (write) | `{ email, name? }` | Owner or billing manager. Billing mail then goes to `email`. |
 
 ## Dashboard layout and build workflow

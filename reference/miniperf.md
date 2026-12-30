@@ -140,6 +140,19 @@ both CLIs up to date when they exchange projects.
 
 ## Write and run a local journey
 
+For every step key (`click`, `pauseFor`, `scriptEval` and more) call get_agent_skill `miniperf-steps`.
+
+A click on a random link has no fixed target, so do it in a script step. `go` to the address of the link opens the page without a click.
+
+```yaml
+- repeat: 10
+  steps:
+    - scriptEval: |
+        const links = [...document.links].filter((a) => a.origin === location.origin && a.offsetParent);
+        links[Math.floor(Math.random() * links.length)]?.click();
+    - pauseFor: 1s
+```
+
 Start with `miniperf run https://demo.maxoperf.com --users 10 --duration 30s`, then use the address of the
 user's own application. It writes a journey under
 `.miniperf/quick/`, prints the load and fails with exit 3 if any request failed. Neither option means

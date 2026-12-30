@@ -17,6 +17,7 @@ const REQUIRED_FILES = [
   'reference/ci-cd.md',
   'reference/engines.md',
   'reference/hotspot-patterns.md',
+  'reference/miniperf-steps.md',
   'reference/mcp-tools.md',
   'reference/agent-recipes.md',
   'reference/platform-features.md',

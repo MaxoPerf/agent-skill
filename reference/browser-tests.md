@@ -19,6 +19,8 @@ not inferred from source. Where something is NOT supported, that is stated plain
 | **Interactive (scriptless)** | No file at all — `authoringMode: 'interactive'` + `browserSteps` | The user has no code and wants to describe a journey |
 | **MiniPerf YAML** | `entrypoint.yaml` referencing a script | Multiple scenarios/executions in one test |
 
+For the syntax of MiniPerf steps (`click`, `pauseFor`, `scriptEval` and more) call get_agent_skill `miniperf-steps`.
+
 **All of these are supported. Upload the user's script as-is** — never ask them to rewrite it into
 a different shape. The platform detects the shape from content and wraps it when needed:
 

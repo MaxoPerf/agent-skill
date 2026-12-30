@@ -19,7 +19,7 @@ guess or recall one from general knowledge.
 Tone throughout: **professional and encouraging.** Findings are opportunities ("worth load-testing
 before launch"), never judgments ("your code is bad").
 
-MiniPerf or CLI: get_agent_skill `miniperf`.
+MiniPerf or CLI: get_agent_skill `miniperf`. Step syntax: get_agent_skill `miniperf-steps`.
 
 ## Before you start: is the MCP connection ready?
 
